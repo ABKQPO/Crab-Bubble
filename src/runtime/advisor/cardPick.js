@@ -176,16 +176,33 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
 
   // Chapter 3 (`check` / `lever` / `stake` / `pool`) synergies
   if (def.school === 'check') {
+    const noFakesInAlameda = profile.isSideAlameda && !profile.hasCh3FakeMakers && !profile.hasSelfFake;
     if (id === 'fc_paper' || id === 'fc_chain' || id === 'fc_source' || id === 'fc_retract' || id === 'fc_note') {
-      if (profile.hasCh3FakeMakers || profile.hasCh3DebunkBoss) {
-        add(profile.debunks < 3 ? 16 : 8, profile.hasCh3DebunkBoss ? 'Counters Boss' : 'Debunks Fake');
+      if (noFakesInAlameda) {
+        add(id === 'fc_retract' ? -22 : -10, 'No Fakes');
+      } else {
+        if (profile.hasCh3FakeMakers || profile.hasCh3DebunkBoss) {
+          add(profile.debunks < 3 ? 16 : 8, profile.hasCh3DebunkBoss ? 'Counters Boss' : 'Debunks Fake');
+        }
+        if (profile.relics.has('explorer') || profile.relics.has('stamp')) add(8, 'Debunk Relic');
       }
-      if (profile.relics.has('explorer') || profile.relics.has('stamp')) add(8, 'Debunk Relic');
     } else if (id === 'fc_live' || id === 'fc_proof' || id === 'fc_time' || id === 'fc_archive' || id === 'fc_debunk') {
-      if (profile.debunks >= 2 || profile.checkCards >= 3) add(15, 'Debunk Payoff');
+      if (noFakesInAlameda) add(-22, 'No Fakes');
+      else if (profile.debunks >= 2 || profile.checkCards >= 3) add(15, 'Debunk Payoff');
       else if (profile.debunks === 0 && !profile.isCh3) add(-14, 'No Debunk');
-    } else if (id === 'fc_seen' && profile.hasCh3FakeMakers) {
-      add(10, 'Stops Panic');
+    } else if (id === 'fc_seen') {
+      if (noFakesInAlameda) add(-22, 'No Fakes');
+      else if (profile.hasCh3FakeMakers) add(10, 'Stops Panic');
+    }
+  }
+  // V15 Side Alameda (`side/alameda`): single marathon real-time battle where one-time exhaust/move cards
+  // vanish after 1 use across dozens of deck cycles; softly favor reusable cards & long-fight powers.
+  if (profile.isSideAlameda) {
+    const isOneTime = def.type !== 'power' && (kw.includes('exhaust') || kw.includes('move'));
+    if (isOneTime && id !== 'p_restore') {
+      add(-16, 'One-Time');
+    } else if (def.type === 'power' && def.school !== 'check' && !(owned >= 1 && NON_STACK_POWERS.has(normId))) {
+      add(8, 'Long Fight');
     }
   }
   if (def.school === 'lever') {

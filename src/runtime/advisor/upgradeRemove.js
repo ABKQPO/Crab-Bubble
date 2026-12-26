@@ -47,10 +47,13 @@ export function scoreCardUpgrade(cardInput, profile, S, opts = {}) {
   const drawGain = ((n1.draw || 0) + (n1.td || 0)) - ((n0.draw || 0) + (n0.td || 0));
   if (drawGain > 0) add(drawGain * 16, `+${drawGain} Draw`);
 
+  const normUpId = normCardId(id);
   const enGain = ((n1.en || 0) + (n1.e || 0) + (n1.me || 0)) - ((n0.en || 0) + (n0.e || 0) + (n0.me || 0));
   if (enGain > 0) {
     add(enGain * 20, `+${enGain} Energy`);
-    if (profile.hasXCostFinisher || profile.hasCloneLoopEngine) {
+    const isNextTurnEn =
+      normUpId === 'later' || normUpId === 'dk_shutdown' || normUpId === 'dk_nap' || id === 'ds_upper' || id === 'op_last';
+    if (!isNextTurnEn && (profile.hasXCostFinisher || profile.hasCloneLoopEngine)) {
       add(8, profile.hasXCostFinisher ? 'X-Cost Fuel' : 'Loop Energy');
     }
   }
@@ -159,7 +162,6 @@ export function scoreCardUpgrade(cardInput, profile, S, opts = {}) {
 
   if (def.up.upRare) add(20, 'Upgraded Pool');
 
-  const normUpId = normCardId(id);
   if (BASIC_FILLERS.has(normUpId)) add(-14, 'Basic Starter');
   if (typeof cardInput === 'object' && cardInput?.wear === 1) add(-18, '1 Wear Left');
 
@@ -248,7 +250,12 @@ export function scoreCardRemove(cardInput, profile, S, opts = {}) {
     (id === 'op_pain' && (profile.opsSelfDmg === 0 || profile.godMode)) ||
     (id === 'op_pop' && profile.vulns === 0) ||
     (id === 'op_wire' && !profile.isOps) ||
-    ((id === 'fc_retract' || id === 'fc_chain') && !profile.hasCh3FakeMakers) ||
+    (!profile.hasCh3FakeMakers &&
+      !profile.hasSelfFake &&
+      (id === 'fc_retract' ||
+        id === 'fc_chain' ||
+        (profile.isSideAlameda &&
+          (id === 'fc_proof' || id === 'fc_live' || id === 'fc_time' || id === 'fc_archive' || id === 'fc_debunk' || id === 'fc_seen')))) ||
     ((id === 'drop' || id === 'raii') && profile.exhaust === 0) ||
     (normRmId === 'dk_highbeam' && profile.vulns === 0) ||
     (normRmId === 'dk_generator' && (!profile.isDark || profile.infLight))

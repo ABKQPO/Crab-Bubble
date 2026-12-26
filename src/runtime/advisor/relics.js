@@ -74,9 +74,12 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
     reasons.add(delta, label);
   };
 
+  const fakeActive = Boolean(profile.hasCh3FakeMakers || profile.hasSelfFake);
+
   switch (relicId) {
     case 'ssd':
-      if (profile.deckSize >= 14) add(10, 'Draw Every Turn');
+      if (profile.isRealtimeMode) add(-55, 'No Turn-2 Draw');
+      else if (profile.deckSize >= 14) add(10, 'Draw Every Turn');
       else add(6, 'Core Draw');
       break;
     case 'psu':
@@ -90,6 +93,8 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
     case 'bodhi':
       if (profile.godMode) add(-25, 'God Mode');
       else if (profile.isDarkSlay) add(-12, 'Full Heal Mode');
+      else if (profile.isSideAlameda) add(-18, 'Turn-1 Only');
+      else if (profile.isRush) add(-6, 'Turn-1 Only');
       else {
         add(profile.blocks / Math.max(1, profile.deckSize) < 0.25 ? 12 : 6, 'Free Block');
         if (profile.playerClass === 'tank') add(10, 'Tank Block');
@@ -98,6 +103,8 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
     case 'legacy':
       if (profile.godMode) add(-25, 'God Mode');
       else if (profile.isDarkSlay) add(-12, 'Full Heal Mode');
+      else if (profile.isSideAlameda) add(-32, 'Turn-1 Only');
+      else if (profile.isRush) add(-18, 'Turn-1 Only');
       else {
         add(profile.blocks / Math.max(1, profile.deckSize) < 0.25 ? 12 : 6, '+4 Block/Turn');
         if (profile.playerClass === 'tank') add(10, 'Tank Block');
@@ -113,7 +120,9 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
       else add(profile.isLoop || profile.isRush ? 14 : 8, 'Perm Scaling');
       break;
     case 'usb':
-      if (profile.highCost >= 3) add(16, 'Free 2E+ Card');
+      if (profile.isRealtimeMode && !profile.isOps && profile.highCost >= 1) {
+        add(profile.highCost >= 2 ? 22 : 12, 'Beat Free 2E+');
+      } else if (profile.highCost >= 3) add(16, 'Free 2E+ Card');
       else if (profile.highCost === 0) add(-24, 'No 2E+ Cards');
       break;
     case 'lambda':
@@ -134,6 +143,7 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
       break;
     case 'bucket':
       if (profile.godMode) add(-30, 'God Mode');
+      else if (profile.isRealtimeMode) add(-36, 'No End-Turn');
       else if (profile.unsafe >= 3 || profile.loopRule === 'leak') add(32, 'Unsafe Immunity');
       else if (profile.unsafe >= 1) add(14, 'Saves Leak HP');
       else add(-26, 'No Leakmem');
@@ -144,7 +154,9 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
       else add(2, 'Weak Immune');
       break;
     case 'keyboard':
-      if (profile.multiHits >= 2) add(18, 'Multi-Hit +8');
+      if (profile.isRealtimeMode && !profile.isOps) {
+        add(profile.multiHits >= 2 ? 22 : 14, 'Beat Refresh');
+      } else if (profile.multiHits >= 2) add(18, 'Multi-Hit +8');
       else if (profile.attacks >= 4) add(6, 'Burst Opener');
       else add(2, 'Burst Opener');
       break;
@@ -182,34 +194,37 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
       break;
     case 'firewall':
       if (profile.godMode) add(-25, 'God Mode');
-      else if (profile.isRush || profile.isSideAlameda) add(-45, 'No End-Turn');
+      else if (profile.isRealtimeMode) add(-45, 'No End-Turn');
       else if (profile.isDarkSlay) add(-14, 'Full Heal Mode');
       else if (profile.blocks / Math.max(1, profile.deckSize) < 0.25) add(16, 'Free 6 Block');
       else add(6, 'Passive Block');
-      if (!profile.godMode && !profile.isDarkSlay && !profile.isRush && !profile.isSideAlameda && profile.playerClass === 'tank') add(8, 'Tank Block');
+      if (!profile.godMode && !profile.isDarkSlay && !profile.isRealtimeMode && profile.playerClass === 'tank') add(8, 'Tank Block');
       break;
     case 'coroutine':
       if (profile.godMode) add(-25, 'God Mode');
-      else if (profile.isRush || profile.isSideAlameda) add(-45, 'No End-Turn');
+      else if (profile.isRealtimeMode) add(-45, 'No End-Turn');
       else if (profile.isDarkSlay) add(-14, 'Full Heal Mode');
       else if (profile.energies >= 2 || profile.zeroCost >= 3) add(14, 'Spare E -> Block');
       else add(6, 'Fallback Block');
-      if (!profile.godMode && !profile.isDarkSlay && !profile.isRush && !profile.isSideAlameda && profile.playerClass === 'tank') add(8, 'Tank Block');
+      if (!profile.godMode && !profile.isDarkSlay && !profile.isRealtimeMode && profile.playerClass === 'tank') add(8, 'Tank Block');
       break;
     case 'dongle':
       if (profile.isDarkSlay) add(-10, 'Full Heal Mode');
+      else if (!profile.godMode && profile.isRealtimeMode) add(12, 'Beat 3-Card Blk');
       else if (profile.zeroCost >= 3 || profile.draws >= 2) add(14, '3-Card Block');
       else add(5, 'Tempo Block');
       if (!profile.isDarkSlay && profile.playerClass === 'tank') add(8, 'Tank Block');
       break;
     case 'thermal':
       if (profile.hasCloneLoopEngine) add(24, 'Clone Loop Win');
+      else if (profile.isSideAlameda) add(16, 'Long-Fight E');
       else if (profile.zeroCost >= 3 || profile.draws >= 3) add(14, 'Spam -> Energy');
       else if (profile.cloneCount >= 1) add(8, 'Clone Setup');
       else add(4, 'Long-Fight E');
       break;
     case 'standing':
-      add(profile.isLoop || profile.aliveBossCount >= 2 ? 8 : 4, 'Extra Energy');
+      if (profile.isRealtimeMode) add(-50, 'No Turn-3');
+      else add(profile.isLoop || profile.aliveBossCount >= 2 ? 8 : 4, 'Extra Energy');
       break;
     case 'coredump':
       if (profile.godMode) add(-30, 'God Mode');
@@ -217,7 +232,8 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
       else add(4, 'Hurt Draw');
       break;
     case 'intern':
-      if (profile.hasDodge || profile.hasSwarmOrBossAdds) add(12, 'Free 6 Ping');
+      if (profile.isRealtimeMode) add(-45, 'No End-Turn');
+      else if (profile.hasDodge || profile.hasSwarmOrBossAdds) add(12, 'Free 6 Ping');
       else add(6, 'Free 6 Dmg');
       break;
     case 'bonus':
@@ -233,6 +249,7 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
       break;
     case 'gpl':
       if (profile.hasCloneLoopEngine) add(24, 'Clone Loop Win');
+      else if (profile.isSideAlameda && !profile.godMode) add(18, 'Trade -> Block');
       else if (profile.fork >= 3 || profile.hasDeepSeek) add(22, 'Temp -> Block');
       else if (profile.cloneCount >= 1) add(8, 'Clone -> Block');
       else if (profile.fork === 0) add(-22, 'No Temp Cards');
@@ -262,31 +279,41 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
       break;
     // Chapter 3 relics
     case 'oracle':
-      add(profile.hasCh3FakeMakers ? 12 : 4, 'Free 0E Debunk');
+      if (profile.isSideAlameda && !fakeActive) add(-42, 'No Fakes');
+      else add(fakeActive ? 12 : 4, 'Free 0E Debunk');
       break;
     case 'jvm':
-      add(profile.hasCh3FakeMakers ? 12 : 2, 'Cleanses Fakes');
+      if (profile.isSideAlameda && !fakeActive) add(-42, 'No Fakes');
+      else add(fakeActive ? 12 : 2, 'Cleanses Fakes');
       break;
     case 'ledger':
-      add(profile.hasCh3FakeMakers ? 12 : -18, profile.hasCh3FakeMakers ? 'Blocks Panic' : 'Ch3 Only');
+      if (profile.isRealtimeMode) add(-48, 'No Panic Sell');
+      else add(fakeActive ? 12 : -18, fakeActive ? 'Blocks Panic' : 'Ch3 Only');
       break;
     case 'whitepaper':
-      add(profile.isCh3 ? (profile.leverCards >= 2 ? 16 : 10) : -24, profile.isCh3 ? 'Free Lever' : 'Ch3 Only');
+      if (profile.isRealtimeMode) {
+        add(profile.hasAutoLever ? 14 : -48, profile.hasAutoLever ? 'Auto-Lever Free' : 'No Auto-Lever');
+      } else {
+        add(profile.isCh3 ? (profile.leverCards >= 2 ? 16 : 10) : -24, profile.isCh3 ? 'Free Lever' : 'Ch3 Only');
+      }
       break;
     case 'explorer':
-      add(profile.debunks >= 2 ? 16 : (profile.isCh3 ? 10 : -20), profile.debunks >= 2 ? 'Debunk -> Draw' : (profile.isCh3 ? 'Check Draw' : 'Ch3 Only'));
+      if (profile.isSideAlameda && !fakeActive) add(-52, 'No Fakes');
+      else add(profile.debunks >= 2 ? 16 : (profile.isCh3 ? 10 : -20), profile.debunks >= 2 ? 'Debunk -> Draw' : (profile.isCh3 ? 'Check Draw' : 'Ch3 Only'));
       break;
     case 'crawler':
       add(profile.isCh3 ? (profile.relics.has('stamp') ? 16 : 10) : 6, 'T1 0E 14 Dmg');
       break;
     case 'adblock':
-      add(profile.hasCh3FakeMakers && !profile.noJunk ? 12 : -18, profile.hasCh3FakeMakers ? 'Blocks 1st Fake' : 'No Fakes');
+      add(fakeActive && !profile.noJunk ? 12 : -18, fakeActive ? 'Blocks 1st Fake' : 'No Fakes');
       break;
     case 'foil':
-      add(profile.hasCh3FakeMakers && !profile.godMode ? 8 : -20, profile.hasCh3FakeMakers ? 'Half Panic Dmg' : 'No Panic');
+      if (profile.isRealtimeMode) add(-42, 'No Panic Sell');
+      else add(fakeActive && !profile.godMode ? 8 : -20, fakeActive ? 'Half Panic Dmg' : 'No Panic');
       break;
     case 'stamp':
-      add(profile.debunks >= 2 || profile.relics.has('crawler') ? 16 : (profile.isCh3 ? 8 : -22), '+5 Fact Dmg');
+      if (profile.isSideAlameda && !fakeActive) add(profile.relics.has('crawler') ? -18 : -44, 'No Fakes');
+      else add(profile.debunks >= 2 || profile.relics.has('crawler') ? 16 : (profile.isCh3 ? 8 : -22), '+5 Fact Dmg');
       break;
     case 'seed':
       add(profile.multiHits >= 2 || profile.poolCards >= 2 ? 14 : 8, '+1 Start Liq');

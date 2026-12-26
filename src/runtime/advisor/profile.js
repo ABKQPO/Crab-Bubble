@@ -32,7 +32,7 @@ const BOSS_IDS = new Set([
 ]);
 
 export function analyzeRunProfile(H, S) {
-  const { CARDS, STATE } = S;
+  const { CARDS, STATE, ONLINE_STATE } = S;
   const run = STATE?.run;
   const world = STATE?.world;
   const deck = run?.deck || [];
@@ -212,8 +212,12 @@ export function analyzeRunProfile(H, S) {
   const isDark = !!(run?.dark && !run.dark.slay);
   const isDarkSlay = !!run?.dark?.slay;
   const isOps = Boolean(run?.ops);
-  const isRush = run?.side === 'rush';
-  const isSideAlameda = run?.side === 'alameda';
+  const roomMode = ONLINE_STATE?.in ? (ONLINE_STATE.room?.mode || '') : '';
+  const isRush = run?.side === 'rush' || roomMode === 'rush';
+  const isSideAlameda = run?.side === 'alameda' || roomMode === 'alameda';
+  const isRealtimeMode = isRush || isSideAlameda;
+  const hasAutoLever = idCounts.has('lv_100x') || idCounts.has('lv_perp');
+  const hasSelfFake = idCounts.has('fc_bait') || idCounts.has('prod_fc_bait');
   const rushRound = isRush ? (run.round || 1) : 0;
   const isCh2 = run?.ch === 2 && !run?.dark;
   const isCh3 = run?.ch === 3 && !run?.dark && !isOps;
@@ -417,6 +421,9 @@ export function analyzeRunProfile(H, S) {
     isOps,
     isRush,
     isSideAlameda,
+    isRealtimeMode,
+    hasAutoLever,
+    hasSelfFake,
     rushRound,
     isDark,
     isDarkRaw: Boolean(run?.dark?.raw),

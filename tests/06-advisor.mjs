@@ -95,6 +95,9 @@ console.log('\n=== 6. AGI (Pick, Upgrade, Remove & Copy Recommendations) ===');
     firewall: { rarity: 'uncommon' },
     coroutine: { rarity: 'rare' },
     monitor: { rarity: 'common' },
+    keyboard: { rarity: 'uncommon' },
+    standing: { rarity: 'rare' },
+    intern: { rarity: 'uncommon' },
   };
   const advState = {
     run: { hp: 70, maxHp: 75, gold: 90, ch: 1, relics: [], deck: [], beaten: [] },
@@ -1533,14 +1536,48 @@ console.log('\n=== 6. AGI (Pick, Upgrade, Remove & Copy Recommendations) ===');
   assert.ok(rushRelics.results[1].reasons.includes('No End-Turn'), 'penalizes firewall in real-time Lab Rush');
 
   advState.run = {
-    hp: 75, maxHp: 75, gold: 260, ch: 3, mode: 'prod', side: 'alameda', relics: ['jvm'], beaten: [],
-    deck: [{ id: 'println' }, { id: 'borrowck' }],
+    hp: 75, maxHp: 75, gold: 260, ch: 3, mode: 'prod', side: 'alameda', relics: ['jvm', 'oracle'], beaten: [],
+    deck: [{ id: 'println' }, { id: 'borrowck' }, { id: 'fc_paper' }, { id: 'fc_chain' }],
   };
-  const alamedaRelics = advApi.evaluatePicks('relic', ['ssd', 'bonus', 'monitor', 'weekly', 'firewall']);
+  const alamedaRelics = advApi.evaluatePicks('relic', ['keyboard', 'ssd', 'standing', 'intern', 'explorer', 'stamp', 'whitepaper', 'ledger', 'bonus', 'firewall']);
   assert.equal(alamedaRelics.profile.isSideAlameda, true, 'profile detects V15 Side Alameda mode');
   assert.equal(alamedaRelics.profile.hasCh3FakeMakers, false, 'Side Alameda ignores dummy seed-7 map foes (no fake makers)');
-  assert.equal(alamedaRelics.best.id, 'ssd', 'Side Alameda prefers combat ssd over useless bonus/monitor/weekly/firewall');
-  assert.ok(alamedaRelics.results[1].reasons.includes('Last Fight Only'), 'penalizes bonus gold relic in single-fight Side Alameda');
+  assert.equal(alamedaRelics.best.id, 'keyboard', 'Side Alameda prefers beat-refreshing keyboard over 0-trigger ssd/standing/intern/explorer/stamp/whitepaper/ledger/bonus/firewall');
+  assert.ok(alamedaRelics.results[1].reasons.includes('No Turn-2 Draw'), 'penalizes 0-trigger ssd in real-time Side Alameda');
+  assert.ok(alamedaRelics.results[4].reasons.includes('No Fakes'), 'penalizes 0-trigger explorer in Side Alameda despite starter fc_paper/fc_chain');
+  assert.ok(alamedaRelics.results[6].reasons.includes('No Auto-Lever'), 'penalizes whitepaper in Side Alameda when deck has no lv_100x/lv_perp');
+  assert.ok(alamedaRelics.results[7].reasons.includes('No Panic Sell'), 'penalizes ledger in real-time mode where panicSell never runs');
+  assert.ok(alamedaRelics.results[8].reasons.includes('Last Fight Only'), 'penalizes bonus gold relic in single-fight Side Alameda');
+
+  // With `lv_100x` in deck, `whitepaper` becomes Auto-Lever Free in Side Alameda, and `gpl` gets Trade -> Block!
+  advState.run.deck.push({ id: 'lv_100x' });
+  const alamedaLeverRelics = advApi.evaluatePicks('relic', ['whitepaper', 'gpl', 'ssd']);
+  assert.ok(alamedaLeverRelics.results[0].reasons.includes('Auto-Lever Free'), 'credits whitepaper in Side Alameda when lv_100x is in deck');
+  assert.ok(alamedaLeverRelics.results[1].reasons.includes('Trade -> Block'), 'credits gpl in Side Alameda for temp trade cards');
+
+  // Side Alameda remove bench flags `fc_proof` as Dead Card when no `fc_bait` is owned!
+  advState.run = {
+    hp: 75, maxHp: 75, gold: 260, ch: 3, mode: 'prod', side: 'alameda', relics: ['jvm', 'oracle'], beaten: [],
+    deck: [{ id: 'println' }, { id: 'borrowck' }, { id: 'fc_paper' }, { id: 'fc_chain' }, { id: 'fc_proof' }],
+  };
+  const alamedaRm = advApi.evaluatePicks('remove', [{ id: 'fc_proof' }, { id: 'borrowck' }]);
+  assert.ok(alamedaRm.results[0].reasons.includes('Dead Card'), 'flags fc_proof as Dead Card for removal in Side Alameda without fc_bait');
+
+  // Side Alameda card draft: softly penalizes one-time exhaust/move cards & fake-news debunk cards, favors reusable powers!
+  advState.run = {
+    hp: 75, maxHp: 75, gold: 260, ch: 3, mode: 'prod', side: 'alameda', relics: ['jvm', 'oracle'], beaten: [],
+    deck: [{ id: 'println' }, { id: 'borrowck' }, { id: 'fc_paper' }, { id: 'fc_chain' }],
+  };
+  const alamedaCards = advApi.evaluatePicks('card', [{ id: 'st_airdrop' }, { id: 'fc_proof' }, { id: 'st_node' }]);
+  assert.equal(alamedaCards.best.id, 'st_node', 'Side Alameda draft prefers reusable long-fight power st_node over exhaust st_airdrop & debunk fc_proof');
+  assert.ok(alamedaCards.results[0].reasons.includes('One-Time'), 'flags exhaust/move card with One-Time in Side Alameda');
+  assert.ok(alamedaCards.results[1].reasons.includes('No Fakes'), 'flags debunk payoff fc_proof with No Fakes in Side Alameda');
+  assert.ok(alamedaCards.results[2].reasons.includes('Long Fight'), 'credits reusable non-check power with Long Fight in Side Alameda');
+
+  // Self-fake-maker exemption (`fc_bait` in deck): removes `No Fakes` penalty on debunk payoff!
+  advState.run.deck.push({ id: 'fc_bait' });
+  const alamedaSelfFake = advApi.evaluatePicks('card', [{ id: 'fc_proof' }]);
+  assert.ok(!alamedaSelfFake.results[0].reasons.includes('No Fakes'), 'exempts debunk cards from No Fakes when player owns self-fake-maker fc_bait');
 
   // V15 Co-op mainline `prod` (`cls: 'ferris', main: true`): disables `cloneLoopLegal` cleanly!
   advState.run = {
