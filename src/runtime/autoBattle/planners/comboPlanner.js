@@ -586,7 +586,7 @@ function simulateStep(H, helpers, b, ctx, state, init, entry, targetLocalIdx, { 
         anyKill = true;
         if (!se.ref.def?.minion && !se.ref.def?.hang && !se.ref.copy) nonMinionKill = true;
         if (se.ref.def?.hang) brokeTurret = true;
-        if (se.ref.id === 'c') recoil += 10;
+        if (se.ref.id === 'c' && (!b.rule?.dash || b.rule?.rush)) recoil += 10;
         if (kind === 'cite') killedCiteNow = true;
       }
     } else if (kind === 'clonecrab' && se.hp >= 6 && init.unsplitCloneCrab) {
@@ -634,7 +634,7 @@ function simulateStep(H, helpers, b, ctx, state, init, entry, targetLocalIdx, { 
           if (forbidReviveKill) se._revivedFail = true;
         } else {
           anyKill = true;
-          if (se.ref.id === 'c') recoil += 10;
+          if (se.ref.id === 'c' && (!b.rule?.dash || b.rule?.rush)) recoil += 10;
         }
       }
       refreshView(se);

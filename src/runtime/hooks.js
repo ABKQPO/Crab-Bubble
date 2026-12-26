@@ -6,6 +6,192 @@ import { isOnlineMode, isCheatEnabled } from './online.js';
 
 export { isJunkCard };
 
+export const trackBattleEvent = (bv, ev, CARDS = null) => {
+  if (!bv || !ev) return;
+  const isMe = ev.s == null || ev.s === bv.me;
+  const snapTurn = ev.snap?.turn ?? bv.b?.turn ?? 0;
+  const foes = bv.b?.enemies;
+  const isLiveBeatReady = Boolean(
+    ev.type === 'ready' &&
+      (bv.b?.rule?.live || bv.b?.rule?.dash) &&
+      snapTurn > (bv._chaLastBeatTurn ?? 0)
+  );
+  if ((ev.type === 'turn' || isLiveBeatReady) && Array.isArray(foes)) {
+    // V12/V15 `BH.beat()` -> `BH.round()` resets `flags.hits = flags.again = 0` on every turn/beat
+    // (including realtime `dash`/`rush`/`live` `ready` beats), and resets `flags.usb = flags.keyed = false`
+    // on non-ops live/dash beats!
+    bv._chaLastBeatTurn = snapTurn;
+    bv._chaHitsTurn = 0;
+    bv._chaOrderAgainTurn = null;
+    bv._chaPendingOrderUid = null;
+    if ((bv.b?.rule?.live || bv.b?.rule?.dash) && !bv.run?.ops) {
+      bv._chaKeyed = false;
+      bv._chaUsbUsed = false;
+    }
+    for (const foe of foes) {
+      if (!foe) continue;
+      foe.took = 0;
+      foe.high = 0;
+      foe.hurt = 0;
+      foe.quote = 0;
+      if (foe.id === 'svelte' && foe.alive) foe.slim = true;
+      if (foe.id === 'mysql') {
+        const snapFoe = ev.snap?.enemies?.find?.(x => x.i === foe.i);
+        const intentName = snapFoe?.intent?.name;
+        if (intentName && intentName === foe.def?.moves?.s1?.name) foe.scan = 0;
+        else if (intentName && intentName === foe.def?.moves?.cut?.name) foe.scan = -999;
+      }
+    }
+  } else if (ev.type === 'revive' && foes?.[ev.i]) {
+    const foe = foes[ev.i];
+    foe.rose = true;
+    foe.revived = true;
+    foe.again = true;
+  } else if (ev.type === 'landing' && foes?.[ev.i]) {
+    foes[ev.i].landed = true;
+  } else if (ev.type === 'front') {
+    bv._chaFront = ev.key || null;
+  } else if (ev.type === 'check') {
+    bv._chaFacts = (bv._chaFacts || 0) + 1;
+    if (isMe) bv._chaFakeCount = Math.max(0, (bv._chaFakeCount || 0) - 1);
+  } else if (ev.type === 'exhaust' && isMe) {
+    // `lq_burn` / `toss(..., 'exhaust')` emits `exhaust` (unlike `panicSell` `sold`, which exhausts a non-junk card!)
+    const prevHand = bv.b?.base?.hand;
+    const exCard = Array.isArray(prevHand) ? prevHand.find(c => c && c.uid === ev.uid) : null;
+    const exDef = exCard ? CARDS?.[exCard.id] : null;
+    if (exDef?.fake) bv._chaFakeCount = Math.max(0, (bv._chaFakeCount || 0) - 1);
+    else if (exDef?.type === 'junk') bv._chaJunkCount = Math.max(0, (bv._chaJunkCount || 0) - 1);
+  } else if (ev.type === 'ignored' && isMe) {
+    if (CARDS?.[ev.id]?.fake) bv._chaAdblockTurn = snapTurn;
+  } else if (ev.type === 'add' && isMe) {
+    const aDef = CARDS?.[ev.id];
+    if (aDef?.fake) bv._chaFakeCount = (bv._chaFakeCount || 0) + 1;
+    else if (aDef?.type === 'junk') bv._chaJunkCount = (bv._chaJunkCount || 0) + 1;
+  } else if (ev.type === 'lever' && isMe) {
+    bv._chaLeveredTurn = snapTurn;
+    bv._chaWhitepaperUsed = true;
+  } else if (ev.type === 'guard' && isMe) {
+    bv._chaGuarded = true;
+  } else if (ev.type === 'crack' && foes?.[ev.i]) {
+    const foe = foes[ev.i];
+    if (foe.id === 'wrapper' || foe.id === 'zb_wrapper') foe.naked = true;
+  } else if (ev.type === 'hit' && foes?.[ev.i]) {
+    const foe = foes[ev.i];
+    if (foe.id === 'svelte') foe.slim = false;
+    if (foe.id === 'loopagent' || foe.id === 'zb_loop' || foe.id === 'sniper') {
+      foe.took = (foe.took || 0) + (ev.n || 0);
+    }
+    if (foe.id === 'stim') {
+      foe.high = (foe.high || 0) + 1;
+    }
+    if (foe.id === 'hotlist' && (ev.n || 0) > 0) {
+      foe.hurt = (foe.hurt || 0) + ev.n;
+    }
+    if (foe.id === 'crop' && (ev.n || 0) > (foe.quote || 0)) {
+      foe.quote = ev.n;
+    }
+    if (foe.id === 'mysql' && (foe.scan ?? 0) >= 0 && (ev.n || 0) > 0) {
+      foe.scan = (foe.scan || 0) + ev.n;
+      if (foe.scan >= 26) foe.scan = -999;
+    }
+    if (foe.id === 'redis' && (ev.blocked || 0) > 0) {
+      const snapFoe = ev.snap?.enemies?.find?.(x => x.i === ev.i);
+      if (snapFoe && (snapFoe.block || 0) === 0) foe.hole = true;
+    }
+  } else if (ev.type === 'play') {
+    if (isMe) {
+      if (ev.kind === 'attack') bv._chaPendingAtkUid = ev.uid;
+      if (ev.id === 'op_order') bv._chaPendingOrderUid = ev.uid;
+      if (ev.id === 'fc_seen') bv._chaSeenTurn = snapTurn;
+      const cDef = CARDS?.[ev.id];
+      if (cDef?.fake) bv._chaFakeCount = Math.max(0, (bv._chaFakeCount || 0) - 1);
+      else if (cDef?.type === 'junk' && (cDef.kw?.includes('exhaust') || cDef.kw?.includes('move'))) {
+        bv._chaJunkCount = Math.max(0, (bv._chaJunkCount || 0) - 1);
+      }
+      if (cDef) {
+        const baseC = ev.view?.up && cDef.up?.cost != null ? cDef.up.cost : cDef.cost;
+        if (typeof baseC === 'number' && baseC >= 2 && ev.view?.cost === 0) {
+          bv._chaPendingUsbUid = ev.uid;
+        }
+      }
+    }
+    if (Array.isArray(foes)) {
+      for (const foe of foes) {
+        if (foe?.id === 'react' && foe.alive && !foe.st?.paused) {
+          foe.count = (foe.count || 0) + 1;
+        }
+      }
+    }
+  } else if (ev.type === 'die') {
+    if (bv._chaPendingOrderUid != null) {
+      bv._chaOrderAgainTurn = snapTurn;
+    }
+  } else if (ev.type === 'played' && isMe) {
+    if (ev.uid != null && ev.uid === bv._chaPendingAtkUid) {
+      bv._chaKeyed = true;
+      bv._chaHitsTurn = (bv._chaHitsTurn || 0) + 1;
+      bv._chaPendingAtkUid = null;
+    }
+    if (ev.uid != null && ev.uid === bv._chaPendingOrderUid) {
+      bv._chaPendingOrderUid = null;
+    }
+    if (ev.uid != null && ev.uid === bv._chaPendingUsbUid) {
+      bv._chaUsbUsed = true;
+      bv._chaPendingUsbUid = null;
+    }
+  } else if ((ev.type === 'tab' || ev.type === 'gen') && isMe) {
+    bv._chaTabbedTurn = snapTurn;
+  } else if (ev.type === 'halt' && isMe) {
+    bv._chaHaltedTurn = snapTurn;
+  } else if (ev.type === 'quick') {
+    if (Array.isArray(ev.who) && ev.who.includes(bv.me) && !bv.down) {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const secs = Number(ev.secs) || 1.7;
+      bv._chaQuick = {
+        id: ev.id,
+        kind: ev.kind,
+        secs,
+        n: Number(ev.n) || 1,
+        openedAt: now,
+        due: now + secs * 1000,
+        win: bv.b?.rule?.run?.quick?.kinds?.ring?.win ?? 0.2,
+        lastTapAt: 0,
+      };
+    }
+  } else if (ev.type === 'quickEnd') {
+    if ((ev.team || ev.s === bv.me) && bv._chaQuick?.id === ev.id) {
+      bv._chaQuick = null;
+    }
+  } else if (ev.type === 'down' && isMe) {
+    bv._chaQuick = null;
+  } else if (ev.type === 'wave' && ev.walk && ev.last) {
+    bv._chaWaveLast = true;
+  } else if (ev.type === 'rescue') {
+    bv._chaRescued = true;
+  } else if (ev.type === 'phase2') {
+    bv._chaWaveLast = false;
+  }
+};
+
+export const ensureLiveFeedHooked = (bv, CARDS = null) => {
+  const live = bv?.live;
+  if (!bv?.b?.far || !live || typeof live.feed !== 'function' || live._chaFeedHooked) return;
+  live._chaFeedHooked = true;
+  const origFeed = live.feed;
+  live.feed = function (...args) {
+    const log = bv.b?.log;
+    if (Array.isArray(log) && log.length) {
+      for (const ev of log) {
+        if (ev && !ev._chaTracked) {
+          trackBattleEvent(bv, ev, CARDS);
+          try { ev._chaTracked = true; } catch {}
+        }
+      }
+    }
+    return origFeed.apply(this, args);
+  };
+};
+
 export const ensureQuickHooked = bv => {
   const q = bv?.quick;
   if (!q || q._chaHooked || typeof q.open !== 'function') return;
@@ -315,166 +501,6 @@ export function installHooks(H, S) {
       return origRed.call(this, v);
     };
   }
-  const trackBattleEvent = (bv, ev) => {
-    if (!bv || !ev) return;
-    const isMe = ev.s == null || ev.s === bv.me;
-    const snapTurn = ev.snap?.turn ?? bv.b?.turn ?? 0;
-    const foes = bv.b?.enemies;
-    if (ev.type === 'turn' && Array.isArray(foes)) {
-      // V12 `EV.round()` resets `flags.hits = flags.again = 0` on every turn/beat (including realtime `dash`/`purge`),
-      // and resets `flags.usb = flags.keyed = false` on non-ops live beats (`AH.round()`)!
-      bv._chaHitsTurn = 0;
-      bv._chaOrderAgainTurn = null;
-      bv._chaPendingOrderUid = null;
-      if (bv.b?.rule?.live && !bv.run?.ops) {
-        bv._chaKeyed = false;
-        bv._chaUsbUsed = false;
-      }
-      for (const foe of foes) {
-        if (!foe) continue;
-        foe.took = 0;
-        foe.high = 0;
-        foe.hurt = 0;
-        foe.quote = 0;
-        if (foe.id === 'svelte' && foe.alive) foe.slim = true;
-        if (foe.id === 'mysql') {
-          const snapFoe = ev.snap?.enemies?.find?.(x => x.i === foe.i);
-          const intentName = snapFoe?.intent?.name;
-          if (intentName && intentName === foe.def?.moves?.s1?.name) foe.scan = 0;
-          else if (intentName && intentName === foe.def?.moves?.cut?.name) foe.scan = -999;
-        }
-      }
-    } else if (ev.type === 'revive' && foes?.[ev.i]) {
-      const foe = foes[ev.i];
-      foe.rose = true;
-      foe.revived = true;
-      foe.again = true;
-    } else if (ev.type === 'landing' && foes?.[ev.i]) {
-      foes[ev.i].landed = true;
-    } else if (ev.type === 'front') {
-      bv._chaFront = ev.key || null;
-    } else if (ev.type === 'check') {
-      bv._chaFacts = (bv._chaFacts || 0) + 1;
-      if (isMe) bv._chaFakeCount = Math.max(0, (bv._chaFakeCount || 0) - 1);
-    } else if (ev.type === 'exhaust' && isMe) {
-      // `lq_burn` / `toss(..., 'exhaust')` emits `exhaust` (unlike `panicSell` `sold`, which exhausts a non-junk card!)
-      const prevHand = bv.b?.base?.hand;
-      const exCard = Array.isArray(prevHand) ? prevHand.find(c => c && c.uid === ev.uid) : null;
-      const exDef = exCard ? CARDS?.[exCard.id] : null;
-      if (exDef?.fake) bv._chaFakeCount = Math.max(0, (bv._chaFakeCount || 0) - 1);
-      else if (exDef?.type === 'junk') bv._chaJunkCount = Math.max(0, (bv._chaJunkCount || 0) - 1);
-    } else if (ev.type === 'ignored' && isMe) {
-      if (CARDS?.[ev.id]?.fake) bv._chaAdblockTurn = snapTurn;
-    } else if (ev.type === 'add' && isMe) {
-      const aDef = CARDS?.[ev.id];
-      if (aDef?.fake) bv._chaFakeCount = (bv._chaFakeCount || 0) + 1;
-      else if (aDef?.type === 'junk') bv._chaJunkCount = (bv._chaJunkCount || 0) + 1;
-    } else if (ev.type === 'lever' && isMe) {
-      bv._chaLeveredTurn = snapTurn;
-      bv._chaWhitepaperUsed = true;
-    } else if (ev.type === 'guard' && isMe) {
-      bv._chaGuarded = true;
-    } else if (ev.type === 'crack' && foes?.[ev.i]) {
-      const foe = foes[ev.i];
-      if (foe.id === 'wrapper' || foe.id === 'zb_wrapper') foe.naked = true;
-    } else if (ev.type === 'hit' && foes?.[ev.i]) {
-      const foe = foes[ev.i];
-      if (foe.id === 'svelte') foe.slim = false;
-      if (foe.id === 'loopagent' || foe.id === 'zb_loop' || foe.id === 'sniper') {
-        foe.took = (foe.took || 0) + (ev.n || 0);
-      }
-      if (foe.id === 'stim') {
-        foe.high = (foe.high || 0) + 1;
-      }
-      if (foe.id === 'hotlist' && (ev.n || 0) > 0) {
-        foe.hurt = (foe.hurt || 0) + ev.n;
-      }
-      if (foe.id === 'crop' && (ev.n || 0) > (foe.quote || 0)) {
-        foe.quote = ev.n;
-      }
-      if (foe.id === 'mysql' && (foe.scan ?? 0) >= 0 && (ev.n || 0) > 0) {
-        foe.scan = (foe.scan || 0) + ev.n;
-        if (foe.scan >= 26) foe.scan = -999;
-      }
-      if (foe.id === 'redis' && (ev.blocked || 0) > 0) {
-        const snapFoe = ev.snap?.enemies?.find?.(x => x.i === ev.i);
-        if (snapFoe && (snapFoe.block || 0) === 0) foe.hole = true;
-      }
-    } else if (ev.type === 'play') {
-      if (isMe) {
-        if (ev.kind === 'attack') bv._chaPendingAtkUid = ev.uid;
-        if (ev.id === 'op_order') bv._chaPendingOrderUid = ev.uid;
-        if (ev.id === 'fc_seen') bv._chaSeenTurn = snapTurn;
-        const cDef = CARDS?.[ev.id];
-        if (cDef?.fake) bv._chaFakeCount = Math.max(0, (bv._chaFakeCount || 0) - 1);
-        else if (cDef?.type === 'junk' && (cDef.kw?.includes('exhaust') || cDef.kw?.includes('move'))) {
-          bv._chaJunkCount = Math.max(0, (bv._chaJunkCount || 0) - 1);
-        }
-        if (cDef) {
-          const baseC = ev.view?.up && cDef.up?.cost != null ? cDef.up.cost : cDef.cost;
-          if (typeof baseC === 'number' && baseC >= 2 && ev.view?.cost === 0) {
-            bv._chaPendingUsbUid = ev.uid;
-          }
-        }
-      }
-      if (Array.isArray(foes)) {
-        for (const foe of foes) {
-          if (foe?.id === 'react' && foe.alive && !foe.st?.paused) {
-            foe.count = (foe.count || 0) + 1;
-          }
-        }
-      }
-    } else if (ev.type === 'die') {
-      if (bv._chaPendingOrderUid != null) {
-        bv._chaOrderAgainTurn = snapTurn;
-      }
-    } else if (ev.type === 'played' && isMe) {
-      if (ev.uid != null && ev.uid === bv._chaPendingAtkUid) {
-        bv._chaKeyed = true;
-        bv._chaHitsTurn = (bv._chaHitsTurn || 0) + 1;
-        bv._chaPendingAtkUid = null;
-      }
-      if (ev.uid != null && ev.uid === bv._chaPendingOrderUid) {
-        bv._chaPendingOrderUid = null;
-      }
-      if (ev.uid != null && ev.uid === bv._chaPendingUsbUid) {
-        bv._chaUsbUsed = true;
-        bv._chaPendingUsbUid = null;
-      }
-    } else if ((ev.type === 'tab' || ev.type === 'gen') && isMe) {
-      bv._chaTabbedTurn = snapTurn;
-    } else if (ev.type === 'halt' && isMe) {
-      bv._chaHaltedTurn = snapTurn;
-    } else if (ev.type === 'quick') {
-      if (Array.isArray(ev.who) && ev.who.includes(bv.me) && !bv.down) {
-        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
-        const secs = Number(ev.secs) || 1.7;
-        bv._chaQuick = {
-          id: ev.id,
-          kind: ev.kind,
-          secs,
-          n: Number(ev.n) || 1,
-          openedAt: now,
-          due: now + secs * 1000,
-          win: bv.b?.rule?.run?.quick?.kinds?.ring?.win ?? 0.2,
-          lastTapAt: 0,
-        };
-      }
-    } else if (ev.type === 'quickEnd') {
-      if ((ev.team || ev.s === bv.me) && bv._chaQuick?.id === ev.id) {
-        bv._chaQuick = null;
-      }
-    } else if (ev.type === 'down' && isMe) {
-      bv._chaQuick = null;
-    } else if (ev.type === 'wave' && ev.walk && ev.last) {
-      bv._chaWaveLast = true;
-    } else if (ev.type === 'rescue') {
-      bv._chaRescued = true;
-    } else if (ev.type === 'phase2') {
-      bv._chaWaveLast = false;
-    }
-  };
-
   const ensureSubShowHooked = bv => {
     if (!bv?.b?.far) return;
     const proto = Object.getPrototypeOf(bv);
@@ -483,7 +509,7 @@ export function installHooks(H, S) {
     proto._chaShowHooked = true;
     proto.show = function (ev, ...rest) {
       if (ev && !ev._chaTracked) {
-        trackBattleEvent(this, ev);
+        trackBattleEvent(this, ev, CARDS);
         try { ev._chaTracked = true; } catch {}
       }
       return origSubShow.call(this, ev, ...rest);
@@ -494,17 +520,27 @@ export function installHooks(H, S) {
     const origRender = BattleView.prototype.render;
     BattleView.prototype.render = function (...args) {
       ensureSubShowHooked(this);
+      ensureLiveFeedHooked(this, CARDS);
       ensureQuickHooked(this);
       const res = origRender.apply(this, args);
       syncBattleDarkVisuals(this);
       return res;
     };
   }
+  if (BattleView?.prototype?.pump) {
+    const origPump = BattleView.prototype.pump;
+    BattleView.prototype.pump = function (...args) {
+      ensureSubShowHooked(this);
+      ensureLiveFeedHooked(this, CARDS);
+      ensureQuickHooked(this);
+      return origPump.apply(this, args);
+    };
+  }
   if (BattleView?.prototype?.show) {
     const origShow = BattleView.prototype.show;
     BattleView.prototype.show = function (ev, ...rest) {
       if (ev && !ev._chaTracked) {
-        trackBattleEvent(this, ev);
+        trackBattleEvent(this, ev, CARDS);
       }
       return origShow.call(this, ev, ...rest);
     };

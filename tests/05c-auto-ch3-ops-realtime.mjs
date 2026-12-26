@@ -1995,6 +1995,55 @@ export async function run() {
   assert.equal(hint.cardId, 'clone', 'plays 0E clone');
   assert.equal(hint.pickUid, 843, 'clone skips active hand_artisan & active op_four and copies move_heavy');
 
+  // 25h) V15 Realtime & Prod Auto Battle fixes:
+  // (1) `realtimeWaitingBig` does NOT stall on already-active non-stacking `static_life` or gated `lq_51`!
+  ab.rule = { dash: true, rush: true, run: { hand: 5 } };
+  ab.live = null;
+  ab.player = { hp: 60, maxHp: 75, block: 0, st: { static_life: 1 } };
+  ab.enemies = [{ i: 0, id: 'e0', hp: 50, maxHp: 50, block: 0, alive: true, cd: 4.5, st: {}, key: 'atk', move: { dmg: 10, times: 1 }, def: {} }];
+  ab.energy = 1;
+  ab.maxEnergy = 3;
+  ab.hand = [{ uid: 845, id: 'println' }, { uid: 846, id: 'static_life' }];
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.cardId, 'println', 'realtimeWaitingBig does NOT stall on duplicate already-active static_life');
+
+  // (2) `realtimeWaitingBlock` does NOT abort high-value Alameda `tr_squeeze` trade card!
+  ab.rule = { live: true };
+  ab.live = { p: 100, her: { side: 1, liq: 94 }, fx: {}, bets: [], mode: { key: 'make', dir: 1 }, candles: [] };
+  ab.player = { hp: 50, maxHp: 75, block: 0, st: {} };
+  ab.enemies = [{ i: 0, id: 'e0', hp: 50, maxHp: 50, block: 0, alive: true, cd: 2.8, st: {}, key: 'atk', move: { dmg: 14, times: 1 }, def: {} }];
+  ab.energy = 1;
+  ab.maxEnergy = 3;
+  autoCards.big_blk_2e = { id: 'big_blk_2e', type: 'skill', target: 'self', cost: 2, rarity: 'rare', school: 'neutral', kw: [], n: { block: 18 } };
+  autoCards.tr_squeeze = { id: 'tr_squeeze', type: 'skill', target: 'self', cost: 1, rarity: 'token', school: 'trade', trade: true, kw: ['exhaust'], n: {} };
+  ab.hand = [{ uid: 847, id: 'tr_squeeze' }, { uid: 848, id: 'borrowck' }, { uid: 849, id: 'big_blk_2e' }];
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.cardId, 'tr_squeeze', 'realtimeWaitingBlock does NOT block Alameda tr_squeeze trade card');
+  ab.live = null;
+
+  // (3) C enemy death blast (`(!rule.dash || rule.rush)`): safe kill in non-rush `dash`, blocked suicide in `rush`!
+  ab.player = { hp: 6, maxHp: 75, block: 0, st: {} };
+  ab.enemies = [{ i: 0, id: 'c', hp: 5, maxHp: 30, block: 0, alive: true, cd: 4.5, st: {}, key: 'idle', move: { block: 0 }, def: {} }];
+  ab.energy = 1;
+  ab.hand = [{ uid: 850, id: 'println' }];
+  ab.rule = { dash: true };
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.cardId, 'println', 'non-rush rule.dash does NOT apply C death blast (safe kill at 6 HP)');
+  ab.rule = { dash: true, rush: true };
+  hint = autoApi.getBattleHint();
+  assert.equal(hint, null, 'Lab Rush (rule.dash + rule.rush) still applies 10-dmg C death blast and blocks 6-HP suicide');
+  ab.rule = {};
+
+  // (4) Nginx `isPreciousNginxDef` protects `prod_clone` (`pic: 'clone'`) when a cheap probe exists!
+  autoCards.prod_clone = { id: 'prod_clone', pic: 'clone', from: 'clone', type: 'skill', target: 'self', cost: 0, rarity: 'rare', school: 'own', pick: true, kw: ['exhaust'], n: {} };
+  ab.player = { hp: 60, maxHp: 75, block: 0, st: {} };
+  ab.playedThisTurn = 0;
+  ab.enemies = [{ i: 0, id: 'nginx', hp: 60, maxHp: 60, block: 0, alive: true, st: {}, key: 'atk', move: { dmg: 10, times: 1 }, def: {} }];
+  ab.energy = 1;
+  ab.hand = [{ uid: 851, id: 'prod_clone' }, { uid: 852, id: 'println' }];
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.cardId, 'println', 'Nginx probe protects prod_clone (pic: clone) and probes with println first');
+
   // Restore shared fixture mutations
   autoCards.clone.cost = 0;
   delete autoCards.clone.up;
@@ -2006,5 +2055,5 @@ export async function run() {
   ab.run = { ch: 1, gold: 60, relics: [], deck: [] };
 
 
-  console.log('  [PASS] all 319 Play Advisor, CloneLoop, Ch3, Ops & Realtime assertions passed!');
+  console.log('  [PASS] all 324 Play Advisor, CloneLoop, Ch3, Ops & Realtime assertions passed!');
 }

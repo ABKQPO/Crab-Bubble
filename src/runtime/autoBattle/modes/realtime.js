@@ -29,19 +29,38 @@ export const realtimeMode = {
         const gap = wCost - b.energy;
         if (gap <= 0 || wCost > core.realtimeEnergyCap) continue;
         if (gap > 2 || (gap === 2 && od.id !== 'op_order' && od.type !== 'power')) continue;
+        const nid = helpers.normCardId(od.id);
         if (od.type === 'power') {
           if (od.id === 'op_pain' && (H.cfg.godMode || opPainCapped || !hasPlayableOpSelfDmg)) continue;
           if (od.id === 'op_reap' && (!hasNonMinionAlive || core.isPurgeBoss)) continue;
           if (od.id === 'op_four' && (b.player?.st?.four || 9) <= (oc.up && od.up?.v != null ? od.up.v : (od.n?.v || 4))) continue;
           if (od.id === 'st_diamond' && b.player?.st?.diamond) continue;
+          if (od.id === 'static_life' && b.player?.st?.static_life) continue;
+          if (od.id === 'x_runs' && b.player?.st?.runs) continue;
+          if (od.id === 't_anchor' && b.player?.st?.coverall) continue;
+          if (od.id === 'p_shared' && b.player?.st?.bond) continue;
+          if (od.id === 'lq_51' && (ctx.ch3?.totalEnemyPride || 0) <= 0) continue;
+          if (od.id === 'martyr' && !helpers.hasAnyRiirSource(b)) continue;
+          if (od.id === 'own_system' && !helpers.hasDeckCard(b, (_x, d) => d.kw?.includes('move'))) continue;
+          if (od.id === 'arcmutex' && !helpers.hasDeckCard(b, (_x, d) => d.kw?.includes('borrow'))) continue;
+          if (od.id === 'pain' && (H.cfg.godMode || !helpers.hasAnySelfDmgSource(b))) continue;
+          if (
+            od.id === 'nightly' &&
+            !H.cfg.godMode &&
+            (H.cfg.infEnergy ||
+              core.totalEnemyHp <= 30 ||
+              core.playerHp <= Math.max(24, Math.floor(core.playerMaxHp * 0.4)) ||
+              ((b.player?.st?.nightly || 0) >= 1 && core.playerHp <= Math.floor(core.playerMaxHp * 0.65)))
+          ) {
+            continue;
+          }
           waitPower = true;
         } else if (od.type === 'attack') {
-          const nid = helpers.normCardId(od.id);
           if (nid === 'dk_highbeam' && !core.hasVulnEnemy) continue;
           if (od.id === 'op_both' && !H.cfg.godMode && !core.isLastStand) continue;
-          if (od.id === 'gc' && core.junkCount <= 0) continue;
+          if (nid === 'gc' && core.junkCount <= 0) continue;
           if (od.id === 'x_ship' && core.handJunkCount <= 0) continue;
-          if (od.id === 'bench' && !alive.some(e => (e.st?.riir || 0) > 0)) continue;
+          if (nid === 'bench' && !alive.some(e => (e.st?.riir || 0) > 0)) continue;
           if ((od.id === 't_slam' || od.id === 't_switch') && core.curBlock <= 0) continue;
           const ost = getCardStats(b, oc, od);
           let bestEst = 0;
@@ -175,6 +194,7 @@ export const realtimeMode = {
       !off.interruptsMysql &&
       !off.cracksIndieShell &&
       !off.cracksWrapperShell &&
+      !def.trade &&
       def.id !== 'op_ghost' &&
       def.id !== 'd_catch' &&
       !(stats.en || stats.e) &&

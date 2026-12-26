@@ -211,13 +211,13 @@ export const coopMode = {
       before: (a, ctx) =>
         a.def.id !== 't_slam' &&
         a.def.id !== 't_switch' &&
-        a.def.id !== 't_check' &&
+        a.baseId !== 't_check' &&
         ((a.stats.block || 0) > 0 || (a.stats.tb || 0) > 0 || (a.def.id === 't_double' && ctx.curBlock > 0)),
       after: (c, ctx) =>
         c.def.id === 't_slam' ||
         c.def.id === 't_switch' ||
         c.def.id === 't_double' ||
-        (c.def.id === 't_check' && ctx.curBlock < 10),
+        (c.baseId === 't_check' && ctx.curBlock < 10),
       when: (_ctx, a, c) => !(a.def.id === 't_double' && c.def.id === 't_double'),
     },
     // Apply weak/vuln BEFORE `p_suite`

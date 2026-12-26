@@ -17,7 +17,7 @@ export function isGiftableBlockCard(CARDS, card) {
     def.n?.block &&
     def.rarity !== 'short' &&
     !['enemy', 'all', 'random'].includes(def.target) &&
-    !NO_GIFT_BLOCK_CARDS.has(def.id)
+    !NO_GIFT_BLOCK_CARDS.has(def.pic || def.id)
   );
 }
 

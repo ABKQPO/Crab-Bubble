@@ -115,7 +115,7 @@ export function simulateSurvival(H, S, helpers, b, alive, ctx, evalCtx, off, sel
     (b.has?.('lambda') && costNum >= 2 ? 4 : 0) +
     (b.has?.('dongle') && b.playedThisTurn === 2 ? 5 : 0) +
     ((b.player?.st?.sig || 0) > 0 && b.playedThisTurn === 2 ? b.player.st.sig : 0);
-  const tCheckBlock = def.id === 't_check' ? (curBlock < 10 ? (stats.block || 0) : 0) : (stats.block || 0);
+  const tCheckBlock = baseId === 't_check' ? (curBlock < 10 ? (stats.block || 0) : 0) : (stats.block || 0);
   const archiveBlockNow = debunkCountNow * (b.player?.st?.archive || 0);
   const cardBlockNow =
     passiveCardBlock +

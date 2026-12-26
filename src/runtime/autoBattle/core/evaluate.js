@@ -242,7 +242,7 @@ export function evaluateCard(H, S, helpers, b, alive, ctx, card, { gatedLog = nu
   c.blockGain = blockGain;
 
   const condCardDraw =
-    def.id === 't_check'
+    baseId === 't_check'
       ? (ctx.curBlock >= 10 ? (stats.draw || 0) : 0)
       : baseId === 'lq_arb'
         ? ((b.player?.st?.liq || 0) > 0 ? (stats.draw || 0) : 0)

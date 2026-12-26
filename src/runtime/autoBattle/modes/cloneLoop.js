@@ -113,8 +113,9 @@ export const cloneLoopMode = {
       if (c.id === 'clone' || c.id === 'fork_fork' || c.id === 'fork_upstream' || c.id === 'transmute') return false;
       const d = CARDS[c.id];
       if (!d || d.type === 'power' || d.type === 'junk' || d.cost === 'X' || c.neg) return false;
-      if (d.id === 'later' || d.id === 'dk_shutdown' || d.id === 'dk_nap' || d.id === 'ds_upper' || d.id === 'op_last') return false;
-      if (!H.cfg.godMode && (d.id === 'leak' || d.id === 'lv_margin' || d.id === 'op_adren' || d.id === 'lq_flash')) return false;
+      const dn = helpers.normCardId(d.id);
+      if (dn === 'later' || d.id === 'dk_shutdown' || d.id === 'dk_nap' || d.id === 'ds_upper' || d.id === 'op_last') return false;
+      if (!H.cfg.godMode && (dn === 'leak' || dn === 'lv_margin' || d.id === 'op_adren' || d.id === 'lq_flash')) return false;
       const st = getCardStats(b, c, d);
       const en = d.id === 'op_tempo' ? (b.flags?.hits || 0) : (st.en || st.e || 0);
       if (en <= 0) return false;
@@ -134,7 +135,8 @@ export const cloneLoopMode = {
       if (c.id === 'clone' || c.id === 'fork_fork' || c.id === 'fork_upstream' || c.id === 'transmute' || c.id === 'd_npm') return false;
       const d = CARDS[c.id];
       if (!d || d.type === 'power' || d.type === 'junk' || d.cost === 'X' || c.neg) return false;
-      if (!H.cfg.godMode && (d.id === 'leak' || d.id === 'lv_margin' || d.id === 'op_adren' || d.id === 'lq_flash')) return false;
+      const dn = helpers.normCardId(d.id);
+      if (!H.cfg.godMode && (dn === 'leak' || dn === 'lv_margin' || d.id === 'op_adren' || d.id === 'lq_flash')) return false;
       const st = getCardStats(b, c, d);
       return (st.draw || 0) >= 2;
     };

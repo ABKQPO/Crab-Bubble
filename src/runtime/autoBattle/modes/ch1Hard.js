@@ -2,18 +2,22 @@
 
 import { isJunkCard, enemyKind, normCardId, isSureOrAoe, stripsBlock, cracksShellInstant, isPlayableSelfDmgCard } from '../../cards/meta.js';
 
-const isPreciousNginxDef = (card, def) =>
-  !card.temp &&
-  (def.type === 'power' ||
-    def.kw?.includes('exhaust') ||
-    def.rarity === 'legendary' ||
-    def.rarity === 'epic' ||
-    def.id === 'clone' ||
-    def.id === 'fork_fork' ||
-    def.id === 'x_paste' ||
-    def.id === 'macro' ||
-    def.id === 'd_todo' ||
-    def.id === 'd_catch');
+const isPreciousNginxDef = (card, def) => {
+  const bid = def.pic || def.id;
+  return (
+    !card.temp &&
+    (def.type === 'power' ||
+      def.kw?.includes('exhaust') ||
+      def.rarity === 'legendary' ||
+      def.rarity === 'epic' ||
+      bid === 'clone' ||
+      bid === 'fork_fork' ||
+      def.id === 'x_paste' ||
+      def.id === 'macro' ||
+      def.id === 'd_todo' ||
+      def.id === 'd_catch')
+  );
+};
 
 export const ch1HardMode = {
   id: 'ch1Hard',
@@ -354,7 +358,7 @@ export const ch1HardMode = {
 
     // `forget` active on player: protect block by staying <= 5 cards at end of turn
     if (m.forgetThreatensBlock && !off.killsAll && c.score > 0) {
-      const tCheckDraw = def.id === 't_check' ? (ctx.curBlock >= 10 ? (stats.draw || 0) : 0) : (stats.draw || 0);
+      const tCheckDraw = baseId === 't_check' ? (ctx.curBlock >= 10 ? (stats.draw || 0) : 0) : (stats.draw || 0);
       const cardDraws =
         (baseId === 'matching' && b.anyAttack?.() ? 0 : tCheckDraw) +
         (stats.td || 0) +

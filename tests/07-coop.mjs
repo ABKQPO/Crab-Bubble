@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { attachCrabHookBridge } from '../src/runtime/bridge.js';
-import { adaptBattle } from '../src/runtime/autoBattle/remote.js';
+import { adaptBattle, isGiftableBlockCard } from '../src/runtime/autoBattle/remote.js';
 import { scanActiveChoices } from '../src/ui/advisorHud.js';
 
 export async function run() {
@@ -1852,6 +1852,64 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   remoteBv.quick = null;
   remoteB.rule = {};
 
+  // V15 Co-op real-time `bv.live.feed()` tracking + `ready` beat reset + `prod_t_check` normalization!
+  remoteB.rule = { dash: true, rush: true };
+  remoteB.log = [
+    { type: 'play', s: 0, uid: 901, id: 'println', kind: 'attack', snap: { turn: 30 } },
+    { type: 'played', s: 0, uid: 901, snap: { turn: 30 } },
+    { type: 'wave', walk: true, last: true, snap: { turn: 30 } },
+  ];
+  remoteBv._chaHitsTurn = 0;
+  remoteBv._chaKeyed = false;
+  remoteBv._chaWaveLast = false;
+  remoteBv._chaLastBeatTurn = 30;
+  let feedSpliced = 0;
+  const mockLiveObj = {
+    on: true,
+    walking: false,
+    feed() {
+      feedSpliced = remoteB.log.splice(0).length;
+    },
+  };
+  remoteBv.live = mockLiveObj;
+  CoopBattleViewProto.prototype.render.call(remoteBv);
+  assert.equal(mockLiveObj._chaFeedHooked, true, 'hooks bv.live.feed() for real-time Co-op event tracking');
+  mockLiveObj.feed();
+  assert.equal(feedSpliced, 3, 'live.feed still executes original feed splice');
+  assert.equal(remoteBv._chaHitsTurn, 1, 'tracks played attack hits through bv.live.feed() bypassing bv.show()');
+  assert.equal(remoteBv._chaKeyed, true, 'tracks keyboard first-attack flag through bv.live.feed()');
+  assert.equal(remoteBv._chaWaveLast, true, 'tracks last-wave arrival through bv.live.feed()');
+
+  // Same-turn `ready` (e.g. `dk_bite` exhaust / free-hand) does NOT wipe `_chaHitsTurn`,
+  // whereas advancing-turn `ready` (`BH.beat()` turn 31) resets `_chaHitsTurn` & `_chaKeyed`!
+  remoteB.log = [{ type: 'ready', snap: { turn: 30 } }];
+  mockLiveObj.feed();
+  assert.equal(remoteBv._chaHitsTurn, 1, 'same-turn ready event does NOT falsely clear _chaHitsTurn');
+  remoteB.log = [{ type: 'ready', snap: { turn: 31 } }];
+  mockLiveObj.feed();
+  assert.equal(remoteBv._chaHitsTurn, 0, 'real-time beat ready (turn 31) resets _chaHitsTurn');
+  assert.equal(remoteBv._chaKeyed, false, 'non-ops real-time beat ready resets _chaKeyed');
+  remoteBv.live = true;
+  remoteB.log = [];
+  remoteB.rule = {};
+
+  // `prod_t_check` (`pic: 't_check'`) in V15 Co-op mainline `prod`: excluded from shield gifting & orders block-builder before `prod_t_check`!
+  coopCards.prod_t_check = { id: 'prod_t_check', pic: 't_check', from: 't_check', type: 'skill', target: 'self', cost: 0, rarity: 'uncommon', school: 'tank', kw: ['exhaust'], n: { draw: 2, block: 4 }, up: { draw: 3, block: 6 } };
+  assert.equal(isGiftableBlockCard(coopCards, { id: 'prod_t_check' }), false, 'prod_t_check is NOT treated as a giftable shield card');
+  remoteB.base = {
+    ...remoteB.base,
+    turn: 32,
+    energy: 1,
+    player: { hp: 70, maxHp: 92, block: 6, st: {} },
+    enemies: [{ i: 0, id: 'e0', hp: 80, maxHp: 80, block: 0, st: {}, alive: true, intent: { kind: 'atk', dmg: 12, times: 1 } }],
+    hand: [
+      { uid: 910, id: 'prod_t_check', cost: 0, playable: true },
+      { uid: 911, id: 'borrowck', cost: 1, playable: true },
+    ],
+  };
+  ch = coopApi.getBattleHint();
+  assert.equal(ch?.cardId, 'borrowck', 'builds block to >=10 with borrowck BEFORE playing prod_t_check so prod_t_check draws instead of wasting block');
+
   // Leaving co-op restores solo mode cleanly
   onlineState.room = null;
   coopState.run = { hp: 62, maxHp: 62, gold: 40, deck: [], relics: [] };
@@ -1860,6 +1918,6 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   coopApi.applySpeed(3);
   assert.equal(coopSpeeds[0], 3, 'restores custom game speed after leaving co-op');
 
-  console.log('  [PASS] all 247 Online Co-op Safe Mode & RemoteBattle AI assertions passed!');
+  console.log('  [PASS] all 256 Online Co-op Safe Mode & RemoteBattle AI assertions passed!');
 }
 }

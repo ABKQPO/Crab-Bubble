@@ -117,7 +117,7 @@ export function checkCh2TabLethal(H, S, helpers, b, alive, ctx) {
             ? (tabStats.times || 1) * triggers
             : triggers;
     const thornsRecoil = alive.reduce((sum, e) => sum + (e.st?.thorns || 0) * thornsHits, 0);
-    const cBlast = alive.filter(e => e.id === 'c').length * 10;
+    const cBlast = !b.rule?.dash || b.rule?.rush ? alive.filter(e => e.id === 'c').length * 10 : 0;
     const overflowRecoil = Math.max(0, thornsRecoil + cBlast - ctx.curBlock);
     if (tabSelfHp + overflowRecoil >= ctx.playerHp) return null;
   }

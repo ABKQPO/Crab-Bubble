@@ -2,7 +2,7 @@
 // Pure side-effect-free `decideBattleAction` shared by `getBattleHint()` (Play Advisor) and `stepAutoBattle()` (Auto Battle).
 
 import { isOnlineMode } from '../online.js';
-import { ensureQuickHooked } from '../hooks.js';
+import { ensureLiveFeedHooked, ensureQuickHooked } from '../hooks.js';
 import { createAutoHelpers } from './helpers.js';
 import { analyzeTurnContext } from './core/context.js';
 import { evaluateCard } from './core/evaluate.js';
@@ -111,6 +111,8 @@ export function createAutoBattle(H, S, env = {}) {
     const bv = STATE?.bv;
     const rawB = bv?.b;
     if (!bv || !rawB || rawB.over || rawB.paused || bv.pumping) return null;
+    ensureLiveFeedHooked(bv, CARDS);
+    ensureQuickHooked(bv);
     if (!allowDrag && bv.drag) return null;
 
     const liveObj = bv.live && typeof bv.live === 'object' ? bv.live : null;

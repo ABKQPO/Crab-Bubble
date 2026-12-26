@@ -57,6 +57,7 @@ export function simulateOffense(S, helpers, b, alive, ctx, evalCtx) {
   let benchFinishesTarget = false;
   let recoilRaw = 0;
   let deathBlastRaw = 0;
+  const deathTriggers = !b.rule?.dash || Boolean(b.rule?.rush);
   const aliveCites = alive.filter(e => enemyKind(e) === 'cite');
   const playerBlock = b.player?.block || 0;
   const targetCanMiss = canMissTarget(def, targetObj);
@@ -155,7 +156,7 @@ export function simulateOffense(S, helpers, b, alive, ctx, evalCtx) {
             killsAny = true;
             if (!solo.def?.minion && !solo.def?.hang && !solo.copy) killsNonMinion = true;
             clearsCurrentWave = true;
-            if (solo.id === 'c') deathBlastRaw += 10;
+            if (solo.id === 'c' && deathTriggers) deathBlastRaw += 10;
             if (enemyKind(solo) === 'cite') killsLastCite = true;
             const th = getEnemyThreat(b, solo);
             if (th > 0) { killsThreat = true; killedThreatDmg += imminentThreatOf(solo); }
@@ -188,7 +189,7 @@ export function simulateOffense(S, helpers, b, alive, ctx, evalCtx) {
             if (!e.def?.minion && !e.def?.hang && !e.copy) killsNonMinion = true;
             deadSet.add(e);
             if (kind === 'cite') deadCites++;
-            if (e.id === 'c') deathBlastRaw += 10;
+            if (e.id === 'c' && deathTriggers) deathBlastRaw += 10;
             if (e.st?.holding || (b.hand || []).some(c => c.lock === e.i)) unlocksDeadlockCard = true;
             if (e.def?.hang) breaksTurret = true;
             const th = getEnemyThreat(b, e);
@@ -279,7 +280,7 @@ export function simulateOffense(S, helpers, b, alive, ctx, evalCtx) {
         } else {
           killsAny = true;
           if (!targetObj.def?.minion && !targetObj.def?.hang && !targetObj.copy) killsNonMinion = true;
-          if (targetObj.id === 'c') deathBlastRaw += 10;
+          if (targetObj.id === 'c' && deathTriggers) deathBlastRaw += 10;
           if (targetKind === 'cite' && aliveCites.length === 1) killsLastCite = true;
           if (targetObj.st?.holding || (b.hand || []).some(c => c.lock === targetObj.i)) unlocksDeadlockCard = true;
           if (targetObj.def?.hang) breaksTurret = true;
