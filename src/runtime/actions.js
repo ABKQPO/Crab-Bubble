@@ -60,6 +60,10 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
   const doc = env.doc !== undefined ? env.doc : (typeof document !== 'undefined' ? document : null);
   const store = env.storage !== undefined ? env.storage : (typeof localStorage !== 'undefined' ? localStorage : null);
   const loc = env.loc !== undefined ? env.loc : (typeof location !== 'undefined' ? location : null);
+  const removeProtectedKey = k => {
+    if (typeof H._removeItem === 'function') H._removeItem(k);
+    else store?.removeItem?.(k);
+  };
 
   const refreshBattleUI = () => {
     if (STATE?.bv?.b) {
@@ -345,7 +349,10 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
         delete b.player.st[k];
       }
       if ((b.player.st.liq || 0) < 0) b.player.st.liq = 0;
+      if ((b.player.st.pride || 0) < 0) b.player.st.pride = 0;
       if (b.flags?.front) b.flags.front = null;
+      if (b.flags?.halt) b.flags.halt = false;
+      if (b.live?.debt) b.live.debt = null;
       for (const pile of [b.hand, b.draw_, b.discard, b.exhaust]) {
         if (!pile) continue;
         for (const c of pile) {
@@ -728,16 +735,16 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
     resetRunSave() {
       if (isOnlineMode(S)) return;
       try {
-        store?.removeItem(KEY_SAVE || 'crab-save');
-        store?.removeItem(KEY_SAVE2 || 'crab-save-2');
-        store?.removeItem(KEY_SAVE3 || 'crab-save-3');
-        store?.removeItem(KEY_LOOP || 'crab-loop');
-        store?.removeItem(KEY_HARD || 'crab-hard');
-        store?.removeItem(KEY_DARK || 'crab-dark');
-        store?.removeItem(KEY_DARK_NG || 'crab-dark-ng');
-        store?.removeItem(KEY_DARK_RAW || 'crab-dark-0');
-        store?.removeItem(KEY_OPS || 'crab-ops');
-        store?.removeItem(KEY_RUSH || 'crab-rush');
+        removeProtectedKey(KEY_SAVE || 'crab-save');
+        removeProtectedKey(KEY_SAVE2 || 'crab-save-2');
+        removeProtectedKey(KEY_SAVE3 || 'crab-save-3');
+        removeProtectedKey(KEY_LOOP || 'crab-loop');
+        removeProtectedKey(KEY_HARD || 'crab-hard');
+        removeProtectedKey(KEY_DARK || 'crab-dark');
+        removeProtectedKey(KEY_DARK_NG || 'crab-dark-ng');
+        removeProtectedKey(KEY_DARK_RAW || 'crab-dark-0');
+        removeProtectedKey(KEY_OPS || 'crab-ops');
+        removeProtectedKey(KEY_RUSH || 'crab-rush');
       } catch {}
       loc?.reload();
     },
@@ -757,7 +764,7 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
         delete META.alameda;
         delete META.dark;
       }
-      try { store?.removeItem(KEY_META || 'crab-meta'); } catch {}
+      try { removeProtectedKey(KEY_META || 'crab-meta'); } catch {}
       saveMeta?.();
     },
   };

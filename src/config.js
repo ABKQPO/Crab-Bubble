@@ -10,6 +10,7 @@ export const PROTECT_KEYS = new Set([
   'crab-dark-ng',
   'crab-dark-0',
   'crab-ops',
+  'crab-rush',
   'crab-meta',
   'crab-cloud',
   'crab-settings',

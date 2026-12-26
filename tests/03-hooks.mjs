@@ -498,6 +498,37 @@ console.log('\n=== 3. Functional Bridge Hooks & Auto-Resume Verification ===');
   delete runObj.stock;
   STATE.wv = wv;
 
-  console.log('  [PASS] all 106 functional bridge, Dark Mode lighting, Ch3/Ops/V15 & auto-resume assertions passed!');
+  // `resetRunSave()` & `resetMetaSave()` route through `H._removeItem` so `PROTECT_KEYS` isolation never blocks them!
+  const removedProtected = [];
+  mockH._removeItem = k => removedProtected.push(k);
+  boundApi.resetRunSave();
+  assert.ok(removedProtected.includes('crab-save') && removedProtected.includes('crab-rush'), 'resetRunSave removes protected save keys via H._removeItem');
+  removedProtected.length = 0;
+  boundApi.resetMetaSave();
+  assert.ok(removedProtected.includes('crab-meta'), 'resetMetaSave removes protected crab-meta via H._removeItem');
+  delete mockH._removeItem;
+
+  // `clearPopupsAndDebuffs()` also clears Alameda `b.live.debt`, Hard `b.flags.halt`, and negative `pride`!
+  const prevBv = STATE.bv;
+  const mockLiveBattle = {
+    popupCount: 1,
+    player: { st: { pride: -3, weak: 1 } },
+    flags: { halt: true, front: 'panic' },
+    live: { debt: { n: 2, t: 3 } },
+    enemies: [],
+    hand: [],
+    draw_: [],
+    discard: [],
+    exhaust: [],
+    snap: () => ({}),
+  };
+  STATE.bv = { b: mockLiveBattle, render() {} };
+  boundApi.clearPopupsAndDebuffs();
+  assert.equal(mockLiveBattle.live.debt, null, 'clearPopupsAndDebuffs clears Alameda live.debt');
+  assert.equal(mockLiveBattle.flags.halt, false, 'clearPopupsAndDebuffs clears flags.halt');
+  assert.equal(mockLiveBattle.player.st.pride, 0, 'clearPopupsAndDebuffs resets negative pride to 0');
+  STATE.bv = prevBv;
+
+  console.log('  [PASS] all 111 functional bridge, Dark Mode lighting, Ch3/Ops/V15 & auto-resume assertions passed!');
 }
 }

@@ -267,6 +267,9 @@ export function installIsolation({
         child.id === 'flash' ||
         child.id === 'tip' ||
         child.id === 'boot' ||
+        child.id === 'quick' ||
+        child.id === 'snow' ||
+        child.id === 'blast' ||
         child.classList?.contains('world') ||
         child.classList?.contains('battle') ||
         child.classList?.contains('story') ||
@@ -282,7 +285,7 @@ export function installIsolation({
         child.remove();
       }
     }
-    doc.body.classList.remove('dragging', 'talking', 'stripped');
+    doc.body.classList.remove('dragging', 'talking', 'stripped', 'rush');
   };
 
   return {

@@ -66,9 +66,10 @@ console.log('\n=== 4. Audio, rAF & Storage Isolation Verification ===');
   };
   const fakeLocalStore = Object.create(fakeStorageProto);
 
+  const fakeDoc = { querySelectorAll: () => [] };
   const iso = installIsolation({
     win: fakeWin,
-    doc: { querySelectorAll: () => [] },
+    doc: fakeDoc,
     storageProto: fakeStorageProto,
     localStore: fakeLocalStore,
     KeyboardEventCtor: class { constructor(type, init) { this.type = type; Object.assign(this, init); } },
@@ -128,6 +129,8 @@ console.log('\n=== 4. Audio, rAF & Storage Isolation Verification ===');
   assert.equal(written.has('crab-dark'), false, 'old module blocked from overwriting Dark Mode save key');
   fakeLocalStore.setItem('crab-dark-ng', 'corrupt');
   assert.equal(written.has('crab-dark-ng'), false, 'old module blocked from overwriting Dark Mode NG+ save key');
+  fakeLocalStore.setItem('crab-rush', 'corrupt');
+  assert.equal(written.has('crab-rush'), false, 'old module blocked from overwriting V15 Lab Rush crab-rush save key');
   iso.safeSetItem('crab-hard', 'clean');
   assert.equal(written.get('crab-hard'), 'clean', 'safeSetItem writes protected save key');
   iso.safeSetItem('crab-room', 'ABCD');
@@ -135,8 +138,24 @@ console.log('\n=== 4. Audio, rAF & Storage Isolation Verification ===');
   assert.equal(written.get('crab-room'), 'ABCD', 'old module blocked from deleting protected crab-room key');
   iso.safeRemoveItem('crab-room');
   assert.equal(written.has('crab-room'), false, 'safeRemoveItem removes protected key when called by patched module');
+
+  // Verify cleanupOldDom cleans up V15 `#quick`, `#snow`, `#blast`, and `rush` body class
+  let quickRemoved = 0;
+  let removedBodyClasses = [];
+  const quickNode = { id: 'quick', remove() { quickRemoved++; } };
+  const snowNode = { id: 'snow', remove() { quickRemoved++; } };
+  const keepNode = { id: 'crabhook-adv-root', remove() { quickRemoved -= 100; } };
+  const origDocBody = fakeDoc.body;
+  fakeDoc.body = {
+    children: [quickNode, snowNode, keepNode],
+    classList: { remove: (...cls) => removedBodyClasses.push(...cls) },
+  };
+  iso.cleanupOldDom(false);
+  assert.equal(quickRemoved, 2, 'cleanupOldDom removes stale V15 #quick and #snow containers without touching overlay root');
+  assert.ok(removedBodyClasses.includes('rush'), 'cleanupOldDom clears stale rush class from document.body');
+  fakeDoc.body = origDocBody;
   iso.restore();
 
-  console.log('  [PASS] all 29 audio, rAF & storage isolation assertions passed!');
+  console.log('  [PASS] all 32 audio, rAF & storage isolation assertions passed!');
 }
 }
