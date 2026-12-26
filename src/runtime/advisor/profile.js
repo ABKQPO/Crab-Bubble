@@ -212,6 +212,9 @@ export function analyzeRunProfile(H, S) {
   const isDark = !!(run?.dark && !run.dark.slay);
   const isDarkSlay = !!run?.dark?.slay;
   const isOps = Boolean(run?.ops);
+  const isRush = run?.side === 'rush';
+  const isSideAlameda = run?.side === 'alameda';
+  const rushRound = isRush ? (run.round || 1) : 0;
   const isCh2 = run?.ch === 2 && !run?.dark;
   const isCh3 = run?.ch === 3 && !run?.dark && !isOps;
   const isHard = !!run?.hard;
@@ -226,7 +229,8 @@ export function analyzeRunProfile(H, S) {
   const beatenCount = run?.beaten?.length || 0;
 
   // Analyze alive enemies & bosses on the current map
-  const aliveFoes = (world?.s?.foes || []).filter(f => !f.dead);
+  // V15 side modes (`rush` & `alameda`) mount a dummy Ch3 seed-7 map that is never fought; ignore its foes!
+  const aliveFoes = isRush || isSideAlameda ? [] : (world?.s?.foes || []).filter(f => !f.dead);
   const mapEnemyKinds = new Set();
   let aliveBossCount = 0;
   let aliveFoePacks = aliveFoes.length;
@@ -249,7 +253,7 @@ export function analyzeRunProfile(H, S) {
   let hasAgent = false;
   let hasUltra = false;
   let hasIndie = false;
-  let hasCh3FakeMakers = isCh3;
+  let hasCh3FakeMakers = isCh3 && !isSideAlameda;
   let hasCh3DebunkBoss = false;
   let hasCh3Spcx = false;
 
@@ -290,8 +294,29 @@ export function analyzeRunProfile(H, S) {
     }
   }
 
-  // Fallback expectations when map foes array isn't populated (e.g., unit tests or mode transitions)
-  if (!aliveFoes.length) {
+  // Fallback expectations when map foes array isn't populated (e.g., V15 side modes, unit tests, or mode transitions)
+  if (isRush) {
+    aliveBossCount = 1;
+    hasDodge = true;
+    hasThorns = true;
+    hasShell = true;
+    hasClone = true;
+    hasGradient = true;
+    hasDeadlock = true;
+    hasCite = true;
+    hasLoopAgent = true;
+    hasMultiHitFoes = true;
+    hasJunkMakers = true;
+    hasWeakMakers = true;
+    hasSwarmOrBossAdds = true;
+    hasCh3FakeMakers = true;
+    hasCh3DebunkBoss = true;
+    hasCh3Spcx = true;
+  } else if (isSideAlameda) {
+    aliveBossCount = 1;
+    hasSwarmOrBossAdds = true;
+    hasCh3FakeMakers = false;
+  } else if (!aliveFoes.length) {
     if (isDark) {
       hasZombies = true;
       hasShell = true;
@@ -315,14 +340,18 @@ export function analyzeRunProfile(H, S) {
   }
 
   const deckSize = deck.length;
-  const earlyGame = isLoop || (aliveBossCount >= 2 && beatenCount <= 4) || (!aliveFoes.length && beatenCount <= 3);
+  const earlyGame = isSideAlameda
+    ? false
+    : isRush
+      ? rushRound <= 2
+      : isLoop || (aliveBossCount >= 2 && beatenCount <= 4) || (!aliveFoes.length && beatenCount <= 3);
   const hasTab = isCh2 && (relics.has('copilot') || relics.has('deepseek'));
   const hasDeepSeek = isCh2 && relics.has('deepseek');
 
   // Live runtime probe for `clone` <-> `clone` (and `fork_fork` -> `clone`) infinite loop legality:
-  // auto-disables cleanly if a future game update (or V14 Production Mode `prod_clone`) patches `pickOf`, adds `exhaust`, or removes 0-cost `clone+`!
+  // auto-disables cleanly if a future game update (or V14/V15 Production Mode `prod_clone`) patches `pickOf`, adds `exhaust`, or removes 0-cost `clone+`!
   const isProdBalanceMode = Boolean(
-    run?.mode === 'prod' && !run.old && !run.hard && !run.dark && !run.ops && !run.loop && !run.cls && CARDS?.prod_clone
+    run?.mode === 'prod' && !run.old && !run.hard && !run.dark && !run.ops && !run.loop && (!run.cls || !!run.main) && CARDS?.prod_clone
   );
   const cloneDef = isProdBalanceMode ? CARDS.prod_clone : CARDS?.clone;
   const cloneIdProbe = cloneDef?.id || 'clone';
@@ -386,6 +415,9 @@ export function analyzeRunProfile(H, S) {
     isCh2,
     isCh3,
     isOps,
+    isRush,
+    isSideAlameda,
+    rushRound,
     isDark,
     isDarkRaw: Boolean(run?.dark?.raw),
     isDarkSlay,

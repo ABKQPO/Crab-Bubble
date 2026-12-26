@@ -494,7 +494,9 @@ export function scanActiveChoices(doc, nameToId, shopStock = null, localeTr = nu
       return null;
     }
 
-    const hotBtns = [...topModal.querySelectorAll('button.hot:not(.key)')].filter(el => !el.disabled);
+    const hotBtns = [...topModal.querySelectorAll('button.hot:not(.key)')].filter(
+      el => !el.disabled && !el.classList?.contains('swap')
+    );
     if (hotBtns.length) {
       const entries = [];
       for (const btn of hotBtns) {

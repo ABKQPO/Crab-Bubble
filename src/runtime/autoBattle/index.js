@@ -2,6 +2,7 @@
 // Pure side-effect-free `decideBattleAction` shared by `getBattleHint()` (Play Advisor) and `stepAutoBattle()` (Auto Battle).
 
 import { isOnlineMode } from '../online.js';
+import { ensureQuickHooked } from '../hooks.js';
 import { createAutoHelpers } from './helpers.js';
 import { analyzeTurnContext } from './core/context.js';
 import { evaluateCard } from './core/evaluate.js';
@@ -28,6 +29,7 @@ export function createAutoBattle(H, S, env = {}) {
   let lastUnendSig = '';
   let lastPickHint = null;
   let pendingRemote = null;
+  let lastFallbackQteTap = 0;
 
   const MAX_PLAYS_PER_TURN = 25;
   const MAX_UNENDS_PER_TURN = 6;
@@ -684,6 +686,102 @@ export function createAutoBattle(H, S, env = {}) {
     return false;
   };
 
+  const fireQtePointerDown = btn => {
+    if (!btn || btn.disabled) return false;
+    if (typeof btn.dispatchEvent === 'function') {
+      const EvtCtor = typeof PointerEvent === 'function' ? PointerEvent : (typeof Event === 'function' ? Event : null);
+      if (EvtCtor) {
+        btn.dispatchEvent(new EvtCtor('pointerdown', { bubbles: true, cancelable: true }));
+        return true;
+      }
+    }
+    if (typeof btn.onpointerdown === 'function') {
+      btn.onpointerdown({ preventDefault() {}, stopPropagation() {} });
+      return true;
+    }
+    if (typeof btn.click === 'function') {
+      btn.click();
+      return true;
+    }
+    return false;
+  };
+
+  // V15 Co-op real-time QTE auto-solver (`ring`, `dots`, `mash`, `team`) when Auto Battle is enabled.
+  const stepAutoQte = nowMs => {
+    const bv = STATE?.bv;
+    if (bv) ensureQuickHooked(bv);
+    if (!H.cfg.autoBattle || !doc) return false;
+    const rawB = bv?.b;
+    if (!bv || !rawB || rawB.over || bv.down || bv.timeup) {
+      if (bv) bv._chaQuick = null;
+      return false;
+    }
+    const now = nowMs ?? (typeof performance !== 'undefined' ? performance.now() : Date.now());
+    const q = bv._chaQuick;
+    if (q) {
+      if (now > q.due + (q.kind === 'team' ? 600 : 450)) {
+        bv._chaQuick = null;
+        return false;
+      }
+      if (q.kind === 'ring') {
+        const ringBtn = doc.querySelector('#quick button.qte.ring:not(:disabled)');
+        if (!ringBtn) {
+          if (now - q.openedAt > 300) bv._chaQuick = null;
+          return false;
+        }
+        const leadMs = Math.min(30, Math.max(10, Math.round((q.win || 0.2) * 150)));
+        if (now < q.due - leadMs) return 'wait';
+        const hit = fireQtePointerDown(ringBtn);
+        bv._chaQuick = null;
+        return hit;
+      }
+      if (q.kind === 'dots') {
+        const dotBtn = doc.querySelector('#quick button.qte.dot.on:not(:disabled)');
+        if (!dotBtn) {
+          if (now - q.openedAt > 300) bv._chaQuick = null;
+          return false;
+        }
+        if (now - (q.lastTapAt || 0) < 75) return 'wait';
+        q.lastTapAt = now;
+        return fireQtePointerDown(dotBtn);
+      }
+      if (q.kind === 'mash' || q.kind === 'team') {
+        const mashBtn = doc.querySelector('#quick button.qte.mash:not(:disabled)');
+        if (!mashBtn) {
+          if (now - q.openedAt > 300) bv._chaQuick = null;
+          return false;
+        }
+        if (now > q.due) return false;
+        if (now - (q.lastTapAt || 0) < 65) return 'wait';
+        q.lastTapAt = now;
+        return fireQtePointerDown(mashBtn);
+      }
+      return false;
+    }
+    // Fallback when Auto Battle is toggled ON mid-QTE:
+    // - `ring`: read exact remaining ms from Web Animations timing (`duration = secs*1000 + 260`)
+    // - `dots` / `mash` / `team`: tap active button at safe cadence
+    const ringBtn = doc.querySelector('#quick button.qte.ring:not(:disabled)');
+    if (ringBtn) {
+      const anim = ringBtn.querySelector?.('u')?.getAnimations?.()?.[0];
+      const dur = Number(anim?.effect?.getTiming?.()?.duration);
+      const cur = Number(anim?.currentTime);
+      if (dur > 260 && Number.isFinite(cur)) {
+        const targetMs = dur - 260;
+        if (cur < targetMs - 25) return 'wait';
+        if (cur <= targetMs + 190) return fireQtePointerDown(ringBtn);
+      }
+      return false;
+    }
+    const fallbackBtn =
+      doc.querySelector('#quick button.qte.dot.on:not(:disabled)') ||
+      doc.querySelector('#quick button.qte.mash:not(:disabled)');
+    if (!fallbackBtn) return false;
+    if (now - lastFallbackQteTap < 70) return 'wait';
+    lastFallbackQteTap = now;
+    return fireQtePointerDown(fallbackBtn);
+  };
+
   if (!H._noAutoLoop && typeof setTimeout === 'function') {
     const tickAuto = () => {
       let acted = false;
@@ -695,7 +793,18 @@ export function createAutoBattle(H, S, env = {}) {
       setTimeout(tickAuto, delay);
     };
     setTimeout(tickAuto, 350);
+
+    const tickQte = () => {
+      let res = false;
+      try { res = stepAutoQte(); } catch {}
+      const active = Boolean(res || STATE?.bv?._chaQuick);
+      const delay = H.cfg.autoBattle
+        ? (active ? 25 : (STATE?.bv?.b?.far && !STATE.bv.b.over ? 120 : 350))
+        : 350;
+      setTimeout(tickQte, delay);
+    };
+    setTimeout(tickQte, 200);
   }
 
-  return { stepAutoBattle, getBattleHint };
+  return { stepAutoBattle, stepAutoQte, getBattleHint };
 }

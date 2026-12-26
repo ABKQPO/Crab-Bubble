@@ -5,7 +5,7 @@ import { isJunkCard } from './cards/meta.js';
 import { isOnlineMode } from './online.js';
 import { evaluateChoices, evaluateForgeResult } from './advisor/index.js';
 
-export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, getBattleHint }, env = {}) {
+export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, stepAutoQte, getBattleHint }, env = {}) {
   const {
     CARDS,
     RELICS,
@@ -33,6 +33,7 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
     KEY_DARK_NG,
     KEY_DARK_RAW,
     KEY_OPS,
+    KEY_RUSH,
     KEY_META,
     makeCard,
     addRelic,
@@ -51,6 +52,7 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
     CH2,
     CH3,
     OPS,
+    SIDE,
     DARK,
     LOCALE_TR,
   } = S;
@@ -72,6 +74,7 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
     applySpeed,
     syncDarkMode,
     stepAutoBattle,
+    stepAutoQte,
     getBattleHint,
     evaluatePicks: (kind, items, opts) => evaluateChoices(H, S, kind, items, opts),
     evaluateForge: (cardId, bugs, opts) => evaluateForgeResult(H, S, cardId, bugs, opts),
@@ -99,13 +102,19 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
                   ? (KEY_DARK || 'crab-dark')
                   : mode === 'ops'
                     ? (KEY_OPS || 'crab-ops')
-                    : mode === 'ch3'
-                      ? (KEY_SAVE3 || 'crab-save-3')
-                      : mode === 'ch2'
-                        ? (KEY_SAVE2 || 'crab-save-2')
-                        : (KEY_SAVE || 'crab-save');
+                    : mode === 'rush'
+                      ? (KEY_RUSH || 'crab-rush')
+                      : mode === 'ch3'
+                        ? (KEY_SAVE3 || 'crab-save-3')
+                        : mode === 'ch2'
+                          ? (KEY_SAVE2 || 'crab-save-2')
+                          : (KEY_SAVE || 'crab-save');
       let saved = null;
       try { saved = JSON.parse(store?.getItem(key) || 'null'); } catch {}
+      if (mode === 'rush' && saved?.run && SIDE?.rush?.resume) {
+        try { audioUnlock?.(); } catch {}
+        return SIDE.rush.resume(saved);
+      }
       if (!saved?.run || !saved?.world || !adopt || !openMap) {
         return title ? title(true) : undefined;
       }
@@ -163,6 +172,7 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
         maxEnergy: inBattle ? (snap ? (snap.maxEnergy ?? 3) : b.maxEnergy) : 0,
         block: inBattle ? (bPlayer?.block ?? 0) : 0,
         depth: r?.loop?.depth ?? 0,
+        round: r?.side === 'rush' ? (r.round || 0) : 0,
         darkLight: r?.dark && !r.dark.slay ? Math.round(r.dark.light ?? 0) : null,
         codexCount: META?.seen?.length ?? 0,
         codexTotal: (CODEX_LIST?.length ?? 0) + (CODEX_LIST2?.length ?? 0) + (CODEX_LIST3?.length ?? 0),
@@ -210,7 +220,9 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
         typeof STATE?.wv?.hooks?.stock === 'function' ? STATE.wv.hooks.stock() : null;
       const stock =
         modalStock ||
-        (!STATE?.wv && r?.lab ? r.lab : (STATE?.world?.s?.stock || hookStock || r?.lab || null));
+        (!STATE?.wv && (r?.lab || r?.stock)
+          ? (r.lab || r.stock)
+          : (STATE?.world?.s?.stock || hookStock || r?.lab || r?.stock || null));
       if (!stock) return null;
       const rate = stock.rate || 1;
       const gold = r?.gold ?? 0;
@@ -725,6 +737,7 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
         store?.removeItem(KEY_DARK_NG || 'crab-dark-ng');
         store?.removeItem(KEY_DARK_RAW || 'crab-dark-0');
         store?.removeItem(KEY_OPS || 'crab-ops');
+        store?.removeItem(KEY_RUSH || 'crab-rush');
       } catch {}
       loc?.reload();
     },
@@ -740,6 +753,8 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
         delete META.ch2;
         delete META.ch3;
         delete META.ops;
+        delete META.rush;
+        delete META.alameda;
         delete META.dark;
       }
       try { store?.removeItem(KEY_META || 'crab-meta'); } catch {}

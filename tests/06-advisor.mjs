@@ -91,6 +91,10 @@ console.log('\n=== 6. AGI (Pick, Upgrade, Remove & Copy Recommendations) ===');
     stamp: { rarity: 'uncommon' },
     seed: { rarity: 'rare' },
     pizza: { rarity: 'common' },
+    major: { rarity: 'endless' },
+    firewall: { rarity: 'uncommon' },
+    coroutine: { rarity: 'rare' },
+    monitor: { rarity: 'common' },
   };
   const advState = {
     run: { hp: 70, maxHp: 75, gold: 90, ch: 1, relics: [], deck: [], beaten: [] },
@@ -1515,8 +1519,51 @@ console.log('\n=== 6. AGI (Pick, Upgrade, Remove & Copy Recommendations) ===');
   assert.ok(prodDupRm.results[0].reasons.includes('Duplicate Power'), 'flags duplicate non-stacking prod_hand_artisan for removal');
   const prodCopyRes = advApi.evaluatePicks('copy', [{ id: 'prod_hand_artisan' }, { id: 'println' }]);
   assert.ok(prodCopyRes.results[0].reasons.includes('Non-Stackable'), 'penalizes copying non-stacking prod_hand_artisan');
+
+  // V15 Lab Rush (`side: 'rush'`), Side Alameda (`side: 'alameda'`), Co-op mainline `prod`, & Vending `.swap` exclusion!
+  advState.world.s.foes = [{ id: 'chief', dead: false, ai: 'boss' }, { id: 'clawd', dead: false, ai: 'boss' }];
+  advState.run = {
+    hp: 65, maxHp: 75, gold: 80, ch: 3, mode: 'prod', side: 'rush', round: 1, relics: [], beaten: [],
+    deck: [{ id: 'println' }, { id: 'borrowck' }],
+  };
+  const rushRelics = advApi.evaluatePicks('relic', ['major', 'firewall', 'coroutine']);
+  assert.equal(rushRelics.profile.isRush, true, 'profile detects V15 Lab Rush mode');
+  assert.equal(rushRelics.profile.earlyGame, true, 'Lab Rush round 1 is earlyGame');
+  assert.equal(rushRelics.best.id, 'major', 'Lab Rush favors endless major scaling over non-triggering firewall/coroutine');
+  assert.ok(rushRelics.results[1].reasons.includes('No End-Turn'), 'penalizes firewall in real-time Lab Rush');
+
+  advState.run = {
+    hp: 75, maxHp: 75, gold: 260, ch: 3, mode: 'prod', side: 'alameda', relics: ['jvm'], beaten: [],
+    deck: [{ id: 'println' }, { id: 'borrowck' }],
+  };
+  const alamedaRelics = advApi.evaluatePicks('relic', ['ssd', 'bonus', 'monitor', 'weekly', 'firewall']);
+  assert.equal(alamedaRelics.profile.isSideAlameda, true, 'profile detects V15 Side Alameda mode');
+  assert.equal(alamedaRelics.profile.hasCh3FakeMakers, false, 'Side Alameda ignores dummy seed-7 map foes (no fake makers)');
+  assert.equal(alamedaRelics.best.id, 'ssd', 'Side Alameda prefers combat ssd over useless bonus/monitor/weekly/firewall');
+  assert.ok(alamedaRelics.results[1].reasons.includes('Last Fight Only'), 'penalizes bonus gold relic in single-fight Side Alameda');
+
+  // V15 Co-op mainline `prod` (`cls: 'ferris', main: true`): disables `cloneLoopLegal` cleanly!
+  advState.run = {
+    hp: 65, maxHp: 75, gold: 80, ch: 1, mode: 'prod', cls: 'ferris', main: true, relics: [], beaten: [],
+    deck: [{ id: 'prod_clone', up: true }, { id: 'println' }],
+  };
+  assert.equal(advApi.evaluatePicks('card', [{ id: 'prod_clone' }]).profile.cloneLoopLegal, false, 'V15 Co-op mainline prod mode disables cloneLoopLegal');
+
+  // V15 Vending `.btn.hot.swap` (ticket swap) is excluded cleanly from card/service scan!
+  const swapBtn = { disabled: false, classList: mkClassList('btn hot swap'), getAttribute: () => 'A1 swap' };
+  const a1Btn = { disabled: false, classList: mkClassList('hot'), getAttribute: () => 'A1 ' };
+  const v15VendModal = {
+    hidden: false,
+    style: {},
+    classList: mkClassList('modal vend'),
+    querySelector: () => null,
+    querySelectorAll: sel => (sel === 'button.hot:not(.key)' ? [swapBtn, a1Btn] : []),
+  };
+  const v15VendScan = scanActiveChoices(mkDoc([v15VendModal]), new Map(), { slots: { A1: { kind: 'card', id: 'bankrupt', price: 38, poor: false } } });
+  assert.deepEqual(v15VendScan?.entries.map(e => e.id), ['bankrupt'], 'V15 Vending scan ignores .btn.hot.swap button cleanly');
+  advState.world.s.foes = [];
   advState.wv = null;
 
-  console.log('  [PASS] all 264 AGI (Pick / Upgrade / Remove / Copy / Forge / Route / Choices / Shop Services / Anti-Bloat Skip) assertions passed!');
+  console.log('  [PASS] all 274 AGI (Pick / Upgrade / Remove / Copy / Forge / Route / Choices / Shop Services / Anti-Bloat Skip) assertions passed!');
 }
 }

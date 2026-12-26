@@ -179,6 +179,7 @@ export function extractGameSymbols(code) {
     KEY_DARK_NG: pick(/([A-Za-z0-9_$]+)=`crab-dark-ng`/),
     KEY_DARK_RAW: pick(/([A-Za-z0-9_$]+)=`crab-dark-0`/),
     KEY_OPS: pick(/([A-Za-z0-9_$]+)=`crab-ops`/),
+    KEY_RUSH: pick(/([A-Za-z0-9_$]+)=`crab-rush`/),
     KEY_META: keyMeta,
     makeCard: pick(/this\.hand\.push\(([A-Za-z0-9_$]+)\(`d_todo`\)\)/),
     addRelic: pick(/([A-Za-z0-9_$]+)=\(\w+,\w+\)=>\{\w+\.relics\.includes\(\w+\)\|\|\w+\.relics\.push\(\w+\)/),
@@ -198,6 +199,9 @@ export function extractGameSymbols(code) {
     CH2: pick(/([A-Za-z0-9_$]+)=function\(\w+,\w+\)\{(?:let \w+=\(\)=>[^;]+;)?async function \w+\(\w+\)\{let \w+=[A-Za-z0-9_$]+\(\w+,void 0,2\)/),
     CH3: pick(/([A-Za-z0-9_$]+)=function\(\w+,\w+\)\{(?:(?!function\(\w+,\w+\)\{).){0,300}?async function \w+\(\w+\)\{let \w+=[A-Za-z0-9_$]+\(\w+,void 0,3\)/),
     OPS: pick(/([A-Za-z0-9_$]+)=function\(\w+,\w+\)\{(?:(?!function\(\w+,\w+\)\{).){0,600}?ops:\{deaths:0\}/),
+    SIDE:
+      pick(/\b([A-Za-z0-9_$]+)\s+as\s+side\b/) ||
+      pick(/([A-Za-z0-9_$]+)=function\(\w+,\w+\)\{(?:(?!function\(\w+,\w+\)\{).){0,300}?`prod`,void 0,3/),
     DARK: pick(/([A-Za-z0-9_$]+)=function\(\w+,\w+\)\{let \w+=\w+=>[A-Za-z0-9_$]+\([A-Za-z0-9_$]+\.saved,\{where:[A-Za-z0-9_$]+\.region\[/),
     LOCALE_TR: pick(/\{title:([A-Za-z0-9_$]+)\([A-Za-z0-9_$]+\(`[^`]+`,\d+\)\),boot:\1\(/),
   };

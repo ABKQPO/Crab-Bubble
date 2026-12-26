@@ -109,7 +109,8 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
       else add(2, '+2 All Hits');
       break;
     case 'major':
-      add(profile.isLoop ? 14 : 8, 'Perm Scaling');
+      if (profile.isSideAlameda) add(-10, 'Single Fight');
+      else add(profile.isLoop || profile.isRush ? 14 : 8, 'Perm Scaling');
       break;
     case 'usb':
       if (profile.highCost >= 3) add(16, 'Free 2E+ Card');
@@ -162,8 +163,9 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
     case 'weekly':
     case 'chair':
       if (profile.godMode || profile.isDarkSlay) add(-30, 'Full Heal Mode');
+      else if (profile.isSideAlameda) add(-45, 'Last Fight Only');
       else if (profile.hpPct < 0.65) add(20, 'Low HP Sustain');
-      else if (profile.earlyGame || profile.isHard || profile.isDark || profile.isOps) add(12, 'Run Sustain');
+      else if (profile.earlyGame || profile.isHard || profile.isDark || profile.isOps || profile.isRush) add(12, 'Run Sustain');
       break;
     case 'plush':
       if (profile.godMode) add(-25, 'God Mode');
@@ -180,17 +182,19 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
       break;
     case 'firewall':
       if (profile.godMode) add(-25, 'God Mode');
+      else if (profile.isRush || profile.isSideAlameda) add(-45, 'No End-Turn');
       else if (profile.isDarkSlay) add(-14, 'Full Heal Mode');
       else if (profile.blocks / Math.max(1, profile.deckSize) < 0.25) add(16, 'Free 6 Block');
       else add(6, 'Passive Block');
-      if (!profile.godMode && !profile.isDarkSlay && profile.playerClass === 'tank') add(8, 'Tank Block');
+      if (!profile.godMode && !profile.isDarkSlay && !profile.isRush && !profile.isSideAlameda && profile.playerClass === 'tank') add(8, 'Tank Block');
       break;
     case 'coroutine':
       if (profile.godMode) add(-25, 'God Mode');
+      else if (profile.isRush || profile.isSideAlameda) add(-45, 'No End-Turn');
       else if (profile.isDarkSlay) add(-14, 'Full Heal Mode');
       else if (profile.energies >= 2 || profile.zeroCost >= 3) add(14, 'Spare E -> Block');
       else add(6, 'Fallback Block');
-      if (!profile.godMode && !profile.isDarkSlay && profile.playerClass === 'tank') add(8, 'Tank Block');
+      if (!profile.godMode && !profile.isDarkSlay && !profile.isRush && !profile.isSideAlameda && profile.playerClass === 'tank') add(8, 'Tank Block');
       break;
     case 'dongle':
       if (profile.isDarkSlay) add(-10, 'Full Heal Mode');
@@ -218,11 +222,13 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
       break;
     case 'bonus':
       if (profile.isDark || profile.isDarkSlay) add(-50, 'No Gold Mode');
+      else if (profile.isSideAlameda) add(-50, 'Last Fight Only');
       else if (profile.earlyGame) add(18, 'Early Economy');
       else add(-18, 'Late Run');
       break;
     case 'monitor':
-      if (profile.earlyGame) add(18, 'Better Drafts');
+      if (profile.isSideAlameda) add(-45, 'Last Fight Only');
+      else if (profile.earlyGame) add(18, 'Better Drafts');
       else add(-14, 'Late Run');
       break;
     case 'gpl':
@@ -256,7 +262,7 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
       break;
     // Chapter 3 relics
     case 'oracle':
-      add(profile.isCh3 ? 12 : 4, 'Free 0E Debunk');
+      add(profile.hasCh3FakeMakers ? 12 : 4, 'Free 0E Debunk');
       break;
     case 'jvm':
       add(profile.hasCh3FakeMakers ? 12 : 2, 'Cleanses Fakes');

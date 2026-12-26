@@ -6,6 +6,53 @@ import { isOnlineMode, isCheatEnabled } from './online.js';
 
 export { isJunkCard };
 
+export const ensureQuickHooked = bv => {
+  const q = bv?.quick;
+  if (!q || q._chaHooked || typeof q.open !== 'function') return;
+  q._chaHooked = true;
+  const origOpen = q.open;
+  q.open = function (ev, ...rest) {
+    if (ev && Array.isArray(ev.who) && ev.who.includes(bv.me) && !bv.down) {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      const secs = Number(ev.secs) || 1.7;
+      bv._chaQuick = {
+        id: ev.id,
+        kind: ev.kind,
+        secs,
+        n: Number(ev.n) || 1,
+        openedAt: now,
+        due: now + secs * 1000,
+        win: bv.b?.rule?.run?.quick?.kinds?.ring?.win ?? 0.2,
+        lastTapAt: 0,
+      };
+    }
+    return origOpen.call(this, ev, ...rest);
+  };
+  if (typeof q.end === 'function') {
+    const origEnd = q.end;
+    q.end = function (ev, ...rest) {
+      if (ev && (ev.team || ev.s === bv.me) && bv._chaQuick?.id === ev.id) {
+        bv._chaQuick = null;
+      }
+      return origEnd.call(this, ev, ...rest);
+    };
+  }
+  if (typeof q.down === 'function') {
+    const origDown = q.down;
+    q.down = function (...rest) {
+      bv._chaQuick = null;
+      return origDown.call(this, ...rest);
+    };
+  }
+  if (typeof q.destroy === 'function') {
+    const origDestroy = q.destroy;
+    q.destroy = function (...rest) {
+      bv._chaQuick = null;
+      return origDestroy.call(this, ...rest);
+    };
+  }
+};
+
 export function installHooks(H, S) {
   const {
     BattleEngine,
@@ -398,6 +445,27 @@ export function installHooks(H, S) {
       bv._chaTabbedTurn = snapTurn;
     } else if (ev.type === 'halt' && isMe) {
       bv._chaHaltedTurn = snapTurn;
+    } else if (ev.type === 'quick') {
+      if (Array.isArray(ev.who) && ev.who.includes(bv.me) && !bv.down) {
+        const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+        const secs = Number(ev.secs) || 1.7;
+        bv._chaQuick = {
+          id: ev.id,
+          kind: ev.kind,
+          secs,
+          n: Number(ev.n) || 1,
+          openedAt: now,
+          due: now + secs * 1000,
+          win: bv.b?.rule?.run?.quick?.kinds?.ring?.win ?? 0.2,
+          lastTapAt: 0,
+        };
+      }
+    } else if (ev.type === 'quickEnd') {
+      if ((ev.team || ev.s === bv.me) && bv._chaQuick?.id === ev.id) {
+        bv._chaQuick = null;
+      }
+    } else if (ev.type === 'down' && isMe) {
+      bv._chaQuick = null;
     } else if (ev.type === 'wave' && ev.walk && ev.last) {
       bv._chaWaveLast = true;
     } else if (ev.type === 'rescue') {
@@ -426,6 +494,7 @@ export function installHooks(H, S) {
     const origRender = BattleView.prototype.render;
     BattleView.prototype.render = function (...args) {
       ensureSubShowHooked(this);
+      ensureQuickHooked(this);
       const res = origRender.apply(this, args);
       syncBattleDarkVisuals(this);
       return res;

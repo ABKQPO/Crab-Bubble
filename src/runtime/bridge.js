@@ -8,7 +8,7 @@ import { createActions } from './actions.js';
 export function attachCrabHookBridge(H, S, env = {}) {
   if (!H || !S) return;
   const { applySpeed, syncDarkMode } = installHooks(H, S);
-  const { stepAutoBattle, getBattleHint } = createAutoBattle(H, S, env);
-  const api = createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, getBattleHint }, env);
+  const { stepAutoBattle, stepAutoQte, getBattleHint } = createAutoBattle(H, S, env);
+  const api = createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, stepAutoQte, getBattleHint }, env);
   H._bind(api);
 }

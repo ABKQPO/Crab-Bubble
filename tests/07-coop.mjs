@@ -164,6 +164,7 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
     },
     _bind(api) { coopApi = api; },
   };
+  const coopDoc = { querySelector: () => null, querySelectorAll: () => [] };
   attachCrabHookBridge(
     coopH,
     {
@@ -184,7 +185,7 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
       addCard: (r, id) => r.deck.push({ id }),
       addRelic: (r, id) => r.relics.push(id),
     },
-    { doc: { querySelector: () => null, querySelectorAll: () => [] }, storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} }, loc: { reload: () => {} } }
+    { doc: coopDoc, storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} }, loc: { reload: () => {} } }
   );
 
   // 7a. Fair-play enforcement: state reports `isOnline: true`, reads live HP/energy from `b.base`, blocks ALL cheats, keeps `noVisualFx`!
@@ -1775,6 +1776,80 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'turn', snap: { turn: 27, enemies: [] } });
   assert.equal(remoteBv._chaKeyed, false, 'resets _chaKeyed on non-ops live beat turn event');
   assert.equal(remoteBv._chaUsbUsed, false, 'resets _chaUsbUsed on non-ops live beat turn event');
+
+  // V15 Co-op Auto-QTE (`ring`, `dots`, `mash`, `team`) via real `bv.quick` controller hook + mid-QTE fallback!
+  remoteB.rule = { dash: true, run: { quick: { kinds: { ring: { secs: 1.7, win: 0.2 } } } } };
+  remoteBv.me = 0;
+  remoteBv.down = false;
+  remoteBv.timeup = false;
+  remoteBv.quick = { open() {}, end() {}, down() {}, destroy() {} };
+  CoopBattleViewProto.prototype.render.call(remoteBv);
+  assert.equal(remoteBv.quick._chaHooked, true, 'hooks live bv.quick controller on render');
+
+  coopH.cfg.autoBattle = true;
+  const origDocQuery = coopDoc.querySelector;
+  let activeQteMap = {};
+  coopDoc.querySelector = sel => activeQteMap[sel] || null;
+  const mkQteBtn = (extra = {}) => ({ disabled: false, taps: 0, onpointerdown() { this.taps++; }, ...extra });
+
+  // 1) `ring` QTE via `bv.quick.open`: waits before `due - 30`, fires inside ±0.2s center window, ignores teammate `quickEnd`!
+  const ringBtn = mkQteBtn();
+  activeQteMap = { '#quick button.qte.ring:not(:disabled)': ringBtn };
+  remoteBv.quick.open({ id: 101, kind: 'ring', secs: 1.7, who: [0, 1] });
+  assert.equal(remoteBv._chaQuick?.id, 101, 'tracks incoming ring QTE targeting local seat via bv.quick.open');
+  remoteBv.quick.end({ id: 101, s: 1, ok: true });
+  assert.equal(remoteBv._chaQuick?.id, 101, 'teammate solo quickEnd does NOT cancel our pending QTE');
+  const ringDue = remoteBv._chaQuick.due;
+  assert.equal(coopApi.stepAutoQte(ringDue - 500), 'wait', 'ring QTE waits until optimal timing window');
+  assert.equal(ringBtn.taps, 0, 'ring QTE does not click early outside ±0.2s window');
+  assert.equal(coopApi.stepAutoQte(ringDue - 15), true, 'ring QTE fires right inside ±0.2s sweet spot');
+  assert.equal(ringBtn.taps, 1, 'dispatched pointerdown on ring QTE button');
+  assert.equal(remoteBv._chaQuick, null, 'clears _chaQuick after completing ring QTE');
+
+  // 1b) Mid-QTE `ring` fallback using Web Animations timing (`duration = secs*1000 + 260`)
+  let animCurTime = 1200;
+  const midRingBtn = mkQteBtn({
+    querySelector: sel => (sel === 'u' ? { getAnimations: () => [{ currentTime: animCurTime, effect: { getTiming: () => ({ duration: 1960 }) } }] } : null),
+  });
+  activeQteMap = { '#quick button.qte.ring:not(:disabled)': midRingBtn };
+  assert.equal(coopApi.stepAutoQte(), 'wait', 'mid-QTE ring fallback waits while animation currentTime < target - 25');
+  assert.equal(midRingBtn.taps, 0, 'mid-QTE ring fallback does not fire early');
+  animCurTime = 1690;
+  assert.equal(coopApi.stepAutoQte(), true, 'mid-QTE ring fallback fires at exact animation targetMs');
+  assert.equal(midRingBtn.taps, 1, 'mid-QTE ring fallback clicked once');
+
+  // 2) `dots` QTE: clicks active `.dot.on` sequentially with 75ms pacing
+  const dot1 = mkQteBtn();
+  const dot2 = mkQteBtn();
+  activeQteMap = { '#quick button.qte.dot.on:not(:disabled)': dot1 };
+  remoteBv.quick.open({ id: 102, kind: 'dots', secs: 3.4, n: 4, who: [0] });
+  const dotsStart = remoteBv._chaQuick.openedAt;
+  assert.equal(coopApi.stepAutoQte(dotsStart + 80), true, 'dots QTE taps active dot 1');
+  assert.equal(dot1.taps, 1, 'dot 1 clicked once');
+  assert.equal(coopApi.stepAutoQte(dotsStart + 100), 'wait', 'dots QTE respects 75ms tap throttle');
+  activeQteMap = { '#quick button.qte.dot.on:not(:disabled)': dot2 };
+  assert.equal(coopApi.stepAutoQte(dotsStart + 160), true, 'dots QTE advances to dot 2 after 75ms');
+  assert.equal(dot2.taps, 1, 'dot 2 clicked once');
+
+  // 3) `team` / `mash` QTE: taps continuously until `bv.quick.end` clears `_chaQuick`
+  const mashBtn = mkQteBtn();
+  activeQteMap = { '#quick button.qte.mash:not(:disabled)': mashBtn };
+  remoteBv.quick.open({ id: 103, kind: 'team', secs: 5.0, n: 16, who: [0, 1] });
+  const mashStart = remoteBv._chaQuick.openedAt;
+  assert.equal(coopApi.stepAutoQte(mashStart + 70), true, 'team mash QTE taps button');
+  assert.equal(coopApi.stepAutoQte(mashStart + 140), true, 'team mash QTE taps again after 65ms');
+  assert.equal(mashBtn.taps, 2, 'mash button tapped twice');
+  remoteBv.quick.end({ id: 103, team: true, ok: true });
+  assert.equal(remoteBv._chaQuick, null, 'bv.quick.end clears _chaQuick cleanly');
+
+  // 4) Disabled when Auto Battle is OFF, and `bv.quick.down()` clears `_chaQuick`
+  coopH.cfg.autoBattle = false;
+  remoteBv.quick.open({ id: 104, kind: 'mash', secs: 3.0, n: 10, who: [0] });
+  assert.equal(coopApi.stepAutoQte(remoteBv._chaQuick.openedAt + 100), false, 'does not auto-tap QTE when autoBattle is OFF');
+  remoteBv.quick.down();
+  assert.equal(remoteBv._chaQuick, null, 'bv.quick.down clears _chaQuick');
+  coopDoc.querySelector = origDocQuery;
+  remoteBv.quick = null;
   remoteB.rule = {};
 
   // Leaving co-op restores solo mode cleanly
@@ -1785,6 +1860,6 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   coopApi.applySpeed(3);
   assert.equal(coopSpeeds[0], 3, 'restores custom game speed after leaving co-op');
 
-  console.log('  [PASS] all 231 Online Co-op Safe Mode & RemoteBattle AI assertions passed!');
+  console.log('  [PASS] all 247 Online Co-op Safe Mode & RemoteBattle AI assertions passed!');
 }
 }

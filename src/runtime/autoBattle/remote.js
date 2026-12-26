@@ -191,7 +191,7 @@ export function adaptBattle(S, bv, rawB, playsThisTurn = 0, { allowEndedProbe = 
   // Reverse-lookup Copilot last card ID from localized card name (or Hard Mode custom card title) in `snap.tab.last`
   let lastCard = null;
   if (snap.tab?.last && CARDS) {
-    const isProdRun = Boolean(run.mode === 'prod' && !run.old && !run.hard && !run.dark && !run.ops && !run.loop && !run.cls);
+    const isProdRun = Boolean(run.mode === 'prod' && !run.old && !run.hard && !run.dark && !run.ops && !run.loop && (!run.cls || !!run.main));
     const foundId = Object.keys(CARDS).find(id => CARDS[id]?.name === snap.tab.last);
     if (foundId) {
       const prodId = `prod_${foundId}`;

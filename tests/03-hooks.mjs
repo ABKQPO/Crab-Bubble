@@ -182,6 +182,7 @@ console.log('\n=== 3. Functional Bridge Hooks & Auto-Resume Verification ===');
     KEY_DARK: 'crab-dark',
     KEY_DARK_NG: 'crab-dark-ng',
     KEY_OPS: 'crab-ops',
+    KEY_RUSH: 'crab-rush',
     KEY_META: 'crab-meta',
     makeCard: (id, up) => ({ uid: Math.random(), id, up: !!up }),
     addRelic: (run, id) => { if (!run.relics.includes(id)) { run.relics.push(id); RELICS[id].gain?.(run); } },
@@ -207,6 +208,11 @@ console.log('\n=== 3. Functional Bridge Hooks & Auto-Resume Verification ===');
         battle: ({ foe }) => resumedSteps.push(['ch3.battle', foe.id, foe.ids, foe.ai, !!foe.elite]),
         gate: ({ gate }) => resumedSteps.push(['ch3.gate', gate.id]),
       }),
+    },
+    SIDE: {
+      rush: {
+        resume: async s => resumedSteps.push(['side.rush.resume', s.run.hp, s.run.round]),
+      },
     },
     OPS: {
       resume: async s => resumedSteps.push(['ops.resume', s.run.hp, s.world.x, s.run.flags?.purge, s.run.flags?.out]),
@@ -472,6 +478,26 @@ console.log('\n=== 3. Functional Bridge Hooks & Auto-Resume Verification ===');
     'resumeRun supports Chapter 3 Hard Mode crab-ops seamlessly via OPS.resume'
   );
 
-  console.log('  [PASS] all 103 functional bridge, Dark Mode lighting, Ch3/Ops & auto-resume assertions passed!');
+  // V15 Lab Rush (`crab-rush`): saves `{ run, at }` WITHOUT `world`, exposes `round` in getState, & reads `run.stock`!
+  resumedSteps = [];
+  env.storage.setItem('crab-rush', JSON.stringify({ run: { ch: 3, side: 'rush', round: 4, hp: 58 }, at: 12345 }));
+  await boundApi.resumeRun('rush');
+  assert.deepEqual(
+    resumedSteps,
+    [['audioUnlock'], ['side.rush.resume', 58, 4]],
+    'resumeRun supports V15 Lab Rush crab-rush save (without world) via SIDE.rush.resume'
+  );
+  runObj.side = 'rush';
+  runObj.round = 4;
+  runObj.stock = { rate: 1, upgraded: 0, removed: 0, cards: [{ id: 'bankrupt', price: 62, sold: false }], relics: ['ssd'] };
+  STATE.wv = null;
+  assert.equal(boundApi.getState().round, 4, 'getState exposes Lab Rush round number');
+  assert.equal(boundApi.getShopStock()?.slots?.A1?.id, 'bankrupt', 'getShopStock reads Lab Rush run.stock fallback');
+  delete runObj.side;
+  delete runObj.round;
+  delete runObj.stock;
+  STATE.wv = wv;
+
+  console.log('  [PASS] all 106 functional bridge, Dark Mode lighting, Ch3/Ops/V15 & auto-resume assertions passed!');
 }
 }
