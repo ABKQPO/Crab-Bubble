@@ -2061,6 +2061,34 @@ export async function run() {
   assert.equal(hint?.cardId, 'clone', 'plays 0E clone');
   assert.equal(hint?.pickUid, 855, 'clone ignores slot-0 deepfake_x and picks 22-dmg big_atk_2e over 8-dmg weak_atk_2e');
 
+  // (6) Alameda (`b.live`) NEVER marks mob kills as `killsAll` (+3000 beating `tr_take`/`tr_squeeze`),
+  //     and V15 Side Alameda (`rule.pure: true`) prioritizes K-Line trade cards (`tr_up`) over 0-pool-dmg mob clears & safe `tr_gc`!
+  ab.rule = { live: true };
+  ab.live = {
+    p: 100,
+    her: { side: 1, liq: 94 },
+    fx: {},
+    bets: [{ side: 1, entry: 96, left: 3, secs: 5 }],
+    mode: { key: 'trend', dir: 1 },
+    candles: [],
+  };
+  ab.player = { hp: 60, maxHp: 75, block: 0, st: {} };
+  ab.enemies = [{ i: 0, id: 'e0', hp: 4, maxHp: 30, block: 0, alive: true, cd: 4.5, st: {}, key: 'idle', move: { block: 0 }, def: {} }];
+  ab.energy = 1;
+  ab.hand = [{ uid: 856, id: 'println' }, { uid: 857, id: 'tr_take' }];
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.cardId, 'tr_take', 'Alameda live does NOT mark last mob kill as KILL ALL (+3000) over tr_take');
+
+  ab.rule = { live: true, pure: true };
+  ab.live.bets = [];
+  ab.live.her = null;
+  autoCards.tr_gc = { id: 'tr_gc', type: 'skill', target: 'self', cost: 1, rarity: 'token', school: 'trade', trade: true, kw: ['exhaust'], n: {} };
+  ab.hand = [{ uid: 858, id: 'println' }, { uid: 859, id: 'tr_gc' }, { uid: 860, id: 'tr_up' }];
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.cardId, 'tr_up', 'V15 Side Alameda (rule.pure) prioritizes tr_up K-Line trade over 0-pool-dmg mob clear & non-urgent tr_gc');
+  ab.live = null;
+  ab.rule = {};
+
   // Restore shared fixture mutations
   autoCards.clone.cost = 0;
   delete autoCards.clone.up;
@@ -2072,5 +2100,5 @@ export async function run() {
   ab.run = { ch: 1, gold: 60, relics: [], deck: [] };
 
 
-  console.log('  [PASS] all 326 Play Advisor, CloneLoop, Ch3, Ops & Realtime assertions passed!');
+  console.log('  [PASS] all 328 Play Advisor, CloneLoop, Ch3, Ops & Realtime assertions passed!');
 }

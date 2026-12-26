@@ -406,7 +406,7 @@ export function evaluateCard(H, S, helpers, b, alive, ctx, card, { gatedLog = nu
 
     // 6e. Universal offense, RIIR, recoil, X-cost, self-HP penalty
     if (off.killsAll) c.score += 3000;
-    else if (off.clearsCurrentWave) c.score += 620;
+    else if (off.clearsCurrentWave && !b.rule?.pure) c.score += 620;
     else if (off.killsThreat) {
       c.score += 320;
       if (ctx.isLiveBattle && targetObj && ctx.isImminentFoe(targetObj) && Number.isFinite(targetObj.cd) && targetObj.cd <= 3.5) {

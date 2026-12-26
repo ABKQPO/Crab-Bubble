@@ -141,7 +141,8 @@ export function analyzeTurnContext(H, S, helpers, b, alive, autoPlaysThisTurn) {
 
   const isLastStand = !!(typeof b.lastStand === 'function' ? b.lastStand() : (b.rule?.rescue && b.wave === b.lastWave));
   const isPurgeBoss = Boolean(b.enemies?.some(e => e?.def?.screen || e?.id === 'purge') || (b.rule?.dash && b.rule?.run?.mend));
-  const hasMoreWaves = !!((b.waves?.length || 0) > 0 || isPurgeBoss || (isLastStand && (b.rule?.horde || b.far) && !b.flags?.rescued));
+  const isAlamedaLive = Boolean(b.live || b.rule?.live);
+  const hasMoreWaves = !!((b.waves?.length || 0) > 0 || isPurgeBoss || isAlamedaLive || (isLastStand && (b.rule?.horde || b.far) && !b.flags?.rescued));
 
   const isUsefulAttackDef = (c, d) => {
     if (!alive.length || !c || c.urge != null || !d || d.type !== 'attack' || c.neg) return false;

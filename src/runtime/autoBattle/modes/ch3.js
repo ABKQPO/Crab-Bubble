@@ -164,7 +164,15 @@ function scoreAlamedaTradeCard(H, b, alive, ctx, c) {
     const losingBet = bets.some(bt => !isAhead(bt));
     return losingBet ? 640 : -10;
   }
-  if (def.id === 'tr_gc') return alive.length > 0 ? 540 + alive.length * 180 : -10;
+  if (def.id === 'tr_gc') {
+    if (alive.length <= 0) return -10;
+    if (b.rule?.pure) {
+      return ctx.needBlock > 0 || ctx.allLiveIncomingDmg >= 12
+        ? 480 + alive.length * 110
+        : 220 + alive.length * 60;
+    }
+    return 540 + alive.length * 180;
+  }
   return 0;
 }
 
