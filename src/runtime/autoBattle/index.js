@@ -462,7 +462,7 @@ export function createAutoBattle(H, S, env = {}) {
         if (MATE_TARGET_CARDS.has(best.card.id)) {
           mateSeat = chooseBestCoopMate(bv, b, best.card.id, seatIncoming);
           if (V7_MATE_TO_CARDS.has(best.card.id) && mateSeat >= 0) toSeat = mateSeat;
-        } else if ((b.player?.st?.merge || 0) > 0 && playsThisTurn === 0) {
+        } else if ((b.player?.st?.merge || 0) > 0 && (b.playedThisTurn || 0) === 0) {
           mateSeat = chooseBestCoopMate(bv, b, 'p_power', seatIncoming);
         } else if ((b.player?.st?.bond || 0) > 0) {
           const bDef = CARDS[best.card.id];

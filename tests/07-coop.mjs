@@ -1877,17 +1877,41 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   mockLiveObj.feed();
   assert.equal(feedSpliced, 3, 'live.feed still executes original feed splice');
   assert.equal(remoteBv._chaHitsTurn, 1, 'tracks played attack hits through bv.live.feed() bypassing bv.show()');
+  assert.equal(remoteBv._chaPlaysTurn, 1, 'tracks authoritative _chaPlaysTurn on played events through bv.live.feed()');
   assert.equal(remoteBv._chaKeyed, true, 'tracks keyboard first-attack flag through bv.live.feed()');
   assert.equal(remoteBv._chaWaveLast, true, 'tracks last-wave arrival through bv.live.feed()');
 
-  // Same-turn `ready` (e.g. `dk_bite` exhaust / free-hand) does NOT wipe `_chaHitsTurn`,
-  // whereas advancing-turn `ready` (`BH.beat()` turn 31) resets `_chaHitsTurn` & `_chaKeyed`!
+  // Verify `adaptBattle` exposes authoritative `playedThisTurn` (works in real-time Co-op & after manual plays!)
+  remoteB.base = { ...remoteB.base, turn: 30 };
+  const adaptedAfterLivePlay = adaptBattle({ CARDS: coopCards, STATE: coopState }, remoteBv, remoteB, 0);
+  assert.equal(adaptedAfterLivePlay.playedThisTurn, 1, 'adaptBattle reflects server-confirmed _chaPlaysTurn even when autoPlaysThisTurn is 0');
+
+  // Same-batch `ev.foes` cast before `trackBattleEvent` so freshly spawned wave enemies sync immediately
+  let castedFoes = 0;
+  remoteB.cast = list => {
+    castedFoes += list.length;
+    for (const f of list) remoteB.enemies[f.i] = { ...f, alive: true, slim: true, def: {} };
+  };
+  remoteB.log = [
+    { type: 'wave', foes: [{ i: 4, id: 'svelte' }], snap: { turn: 30 } },
+    { type: 'hit', i: 4, n: 1, snap: { turn: 30 } },
+  ];
+  mockLiveObj.feed();
+  assert.equal(castedFoes, 1, 'live.feed hook calls idempotent b.cast(ev.foes) before tracking same-batch events');
+  assert.equal(remoteB.enemies[4]?.slim, false, 'same-batch hit clears slim on freshly casted svelte foe');
+  remoteB.enemies.length = 1;
+  delete remoteB.cast;
+
+  // Same-turn `ready` (e.g. `dk_bite` exhaust / free-hand) does NOT wipe `_chaHitsTurn` / `_chaPlaysTurn`,
+  // whereas advancing-turn `ready` (`BH.beat()` turn 31) resets `_chaHitsTurn`, `_chaPlaysTurn` & `_chaKeyed`!
   remoteB.log = [{ type: 'ready', snap: { turn: 30 } }];
   mockLiveObj.feed();
   assert.equal(remoteBv._chaHitsTurn, 1, 'same-turn ready event does NOT falsely clear _chaHitsTurn');
+  assert.equal(remoteBv._chaPlaysTurn, 1, 'same-turn ready event does NOT falsely clear _chaPlaysTurn');
   remoteB.log = [{ type: 'ready', snap: { turn: 31 } }];
   mockLiveObj.feed();
   assert.equal(remoteBv._chaHitsTurn, 0, 'real-time beat ready (turn 31) resets _chaHitsTurn');
+  assert.equal(remoteBv._chaPlaysTurn, 0, 'real-time beat ready (turn 31) resets _chaPlaysTurn');
   assert.equal(remoteBv._chaKeyed, false, 'non-ops real-time beat ready resets _chaKeyed');
   remoteBv.live = true;
   remoteB.log = [];
@@ -1918,6 +1942,6 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   coopApi.applySpeed(3);
   assert.equal(coopSpeeds[0], 3, 'restores custom game speed after leaving co-op');
 
-  console.log('  [PASS] all 256 Online Co-op Safe Mode & RemoteBattle AI assertions passed!');
+  console.log('  [PASS] all 262 Online Co-op Safe Mode & RemoteBattle AI assertions passed!');
 }
 }

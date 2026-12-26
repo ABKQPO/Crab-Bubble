@@ -1033,6 +1033,7 @@ function planMultiCardLethal({ H, S, helpers, b, alive, ctx, candidates, debug }
 }
 
 function getInterruptObjective(b, helpers, ctx, e) {
+  if (ctx.isLiveBattle && !ctx.isImminentFoe(e)) return null;
   const th = helpers.getEnemyThreat(b, e);
   const kind = enemyKind(e);
   if (e.st?.lunge > 0 && th >= 12) {
@@ -1138,7 +1139,7 @@ function planThresholdInterrupt({ H, S, helpers, b, alive, ctx, candidates, debu
     if (H.cfg.godMode || ctx.isLastStand) return true;
     let stoppedThreat = obj.threat;
     for (let i = 0; i < st.enemies.length; i++) {
-      if (i !== targetLocal && st.enemies[i].hp <= 0) {
+      if (i !== targetLocal && st.enemies[i].hp <= 0 && ctx.isImminentFoe(st.enemies[i].ref)) {
         stoppedThreat += helpers.getEnemyThreat(b, st.enemies[i].ref);
       }
     }

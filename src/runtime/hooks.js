@@ -22,6 +22,8 @@ export const trackBattleEvent = (bv, ev, CARDS = null) => {
     // on non-ops live/dash beats!
     bv._chaLastBeatTurn = snapTurn;
     bv._chaHitsTurn = 0;
+    bv._chaPlaysTurn = 0;
+    bv._chaPlaysTurnAt = snapTurn;
     bv._chaOrderAgainTurn = null;
     bv._chaPendingOrderUid = null;
     if ((bv.b?.rule?.live || bv.b?.rule?.dash) && !bv.run?.ops) {
@@ -127,6 +129,11 @@ export const trackBattleEvent = (bv, ev, CARDS = null) => {
       bv._chaOrderAgainTurn = snapTurn;
     }
   } else if (ev.type === 'played' && isMe) {
+    if (bv._chaPlaysTurnAt !== snapTurn) {
+      bv._chaPlaysTurn = 0;
+      bv._chaPlaysTurnAt = snapTurn;
+    }
+    bv._chaPlaysTurn = (bv._chaPlaysTurn || 0) + 1;
     if (ev.uid != null && ev.uid === bv._chaPendingAtkUid) {
       bv._chaKeyed = true;
       bv._chaHitsTurn = (bv._chaHitsTurn || 0) + 1;
@@ -182,6 +189,9 @@ export const ensureLiveFeedHooked = (bv, CARDS = null) => {
     const log = bv.b?.log;
     if (Array.isArray(log) && log.length) {
       for (const ev of log) {
+        if (ev?.foes && typeof bv.b.cast === 'function') {
+          try { bv.b.cast(ev.foes); } catch {}
+        }
         if (ev && !ev._chaTracked) {
           trackBattleEvent(bv, ev, CARDS);
           try { ev._chaTracked = true; } catch {}

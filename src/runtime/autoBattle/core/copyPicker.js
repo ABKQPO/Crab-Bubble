@@ -152,7 +152,10 @@ export function createCopyPickerHelpers(H, S, damageHelpers) {
 
     // Real combat damage value (handles `d_important`, `d_select`, `ds_charge`, `x_rewrite`, `drop`, `fork_army`, `t_slam`, `t_switch`!)
     if (!soloUltra && (d.type === 'attack' || st.dmg != null || d.id === 'bench')) {
-      const nonUltra = alive.filter(e => !e.def?.ultra);
+      const realTargets = alive.filter(
+        e => !e.def?.ultra && e.id !== 'deepfake_x' && !(e.id === 'uturn' && (e.st?.flip || 0) > 0)
+      );
+      const nonUltra = realTargets.length ? realTargets : alive.filter(e => !e.def?.ultra);
       const refFoe = nonUltra[0] || alive[0];
       if (refFoe) {
         // Copying an attack produces a 2nd hit that lands AFTER `svelte`'s 1-dmg `slim` shield is peeled —

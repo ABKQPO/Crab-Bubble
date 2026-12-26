@@ -204,6 +204,8 @@ export function adaptBattle(S, bv, rawB, playsThisTurn = 0, { allowEndedProbe = 
   }
 
   const snapTurn = snap.turn || rawB.turn || 0;
+  const trackedPlaysThisTurn = bv?._chaPlaysTurnAt === snapTurn ? (bv._chaPlaysTurn || 0) : 0;
+  const effPlaysThisTurn = Math.max(playsThisTurn, trackedPlaysThisTurn);
   const has = relicId => relicSet.has(relicId);
   const keyedFlag = Boolean(bv?._chaKeyed);
   const usbUsedFromHand =
@@ -299,7 +301,7 @@ export function adaptBattle(S, bv, rawB, playsThisTurn = 0, { allowEndedProbe = 
         ? { ...base, dmg: (base.dmg || 7) + (base.per || 4) * temps }
         : { ...base, block: (base.block || 8) + (base.per || 3) * temps };
     } else if (def.id === 'fork_army') {
-      out = { ...base, times: playsThisTurn + 1 };
+      out = { ...base, times: effPlaysThisTurn + 1 };
     } else if (def.id === 'x_fool') {
       const m = String(card.text || '').match(/<b(?:\s+class="[^"]*")?>(\d+)<\/b>/);
       if (m) out = { ...base, block: Math.max(base.block || 5, Number(m[1])) };
@@ -319,7 +321,7 @@ export function adaptBattle(S, bv, rawB, playsThisTurn = 0, { allowEndedProbe = 
     } else if (def.id === 'op_chain') {
       out = { ...base, times: 1 + hitsThisTurn };
     } else if (def.id === 'op_breath') {
-      out = { ...base, dmg: (base.dmg || 12) + (base.per || 6) * playsThisTurn };
+      out = { ...base, dmg: (base.dmg || 12) + (base.per || 6) * effPlaysThisTurn };
     } else if (def.id === 'lq_run') {
       out = { ...base, dmg: (base.dmg || 12) + (base.per || 3) * Math.max(0, player.st.liq || 0) };
     } else if (def.id === 'fc_live' || def.id === 'fc_proof') {
@@ -401,7 +403,7 @@ export function adaptBattle(S, bv, rawB, playsThisTurn = 0, { allowEndedProbe = 
     relics: relicSet,
     popupCount: snap.popups || 0,
     inspector: snap.inspector || null,
-    playedThisTurn: playsThisTurn,
+    playedThisTurn: effPlaysThisTurn,
     rule: rawB.rule || {},
     live: rawB.live || (rawB.rule?.live ? (rawB.mirror || bv?.live?.L || null) : null),
     waves: waveLastFlag ? [] : (rawB.rule?.waves || []),

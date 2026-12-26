@@ -815,5 +815,26 @@ export async function run() {
     `comboPlanner excludes random-damage V14 prod_ub from deterministic lethal search (got planner=${hint.trace?.planner?.kind})`
   );
 
+  // 28. Realtime `planThresholdInterrupt` ignores non-imminent (`cd > 3.5s`) interrupt targets so it blocks imminent lethal!
+  resetBattle({
+    energy: 2,
+    rule: { dash: true, rush: true },
+    player: { hp: 10, maxHp: 75, block: 0, st: {} },
+    enemies: [
+      { i: 0, id: 'e0', hp: 50, maxHp: 50, block: 0, alive: true, cd: 1.5, st: {}, key: 'atk', move: { dmg: 14, times: 1 }, def: {} },
+      { i: 1, id: 'mysql', hp: 90, maxHp: 90, block: 0, alive: true, cd: 6.0, scan: 0, st: {}, key: 'out', move: { dmg: 30, times: 1 }, def: {} },
+    ],
+    hand: [
+      { uid: 301, id: 'move_heavy' },
+      { uid: 302, id: 'move_heavy' }, // 34 dmg would cut 6.0s mysql, NOT imminent 1.5s e0!
+      { uid: 303, id: 'borrowck' },
+    ],
+  });
+  hint = autoApi.getBattleHint({ debug: true });
+  check(
+    hint.cardId === 'borrowck' && hint.trace?.planner === null,
+    `realtime planThresholdInterrupt ignores non-imminent 6.0s mysql and blocks imminent 1.5s lethal (got ${hint.cardId}/${hint.trace?.planner?.kind})`
+  );
+
   console.log(`  [PASS] all ${passed} comboPlanner & tactical optimization assertions passed!`);
 }
