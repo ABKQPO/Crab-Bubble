@@ -1,33 +1,57 @@
-name: Release
+name: Release tagged build
 
 on:
   push:
-    tags:
-      - 'v*'
+    tags: ['*']
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag
+        type: string
+        required: true
+      dry_run:
+        description: Build and test without updating the release
+        type: boolean
+        default: true
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+  cancel-in-progress: false
 
 jobs:
-  release:
+  build:
+    if: github.event_name == 'workflow_dispatch' || github.ref_name != 'dev-build'
+    uses: ./.github/workflows/build-and-test.yml
+    with:
+      ref: refs/tags/${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+
+  publish:
+    needs: build
+    if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/download-artifact@v5
         with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm run build
-      - run: npm test
-      - name: Publish GitHub Release
+          name: CrabHook-Adventure
+          path: dist
+      - name: Publish build outputs
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag || github.event.release.tag_name || github.ref_name }}
+        shell: bash
         run: |
-          gh release create "${GITHUB_REF_NAME}" \
-            dist/CrabHook-Adventure.js \
-            dist/CrabHook-Adventure.min.js \
-            dist/CrabHook-Adventure.user.js \
-            dist/CrabHook-Adventure.bookmarklet.txt \
-            --title "CrabHook Adventure ${GITHUB_REF_NAME}" \
-            --generate-notes
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --clobber
+          else
+            gh release create "$TAG" dist/* --verify-tag --generate-notes \
+              --title "CrabHook Adventure $TAG"
+          fi
