@@ -21,7 +21,7 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
     <div class="panelBody">
       <div class="tabs" id="tabs">
         <button class="tab active" data-t="combat">${text('ui.combat')}</button>
-        <button class="tab" data-t="deck">${text('ui.add')}</button><button class="tab" data-t="library">${text('ui.deck')}</button>
+        <button class="tab" data-t="effect">${text('ui.effects')}</button><button class="tab" data-t="deck">${text('ui.add')}</button><button class="tab" data-t="library">${text('ui.deck')}</button>
         <button class="tab" data-t="run">${text('ui.run')}</button>
         <button class="tab" data-t="agi">${text('ui.advice')}</button>
         <button class="tab" data-t="misc">${text('ui.settings')}</button>
@@ -111,7 +111,18 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
         </div>
       </div>
 
-<div class="pane" data-p="library" data-solo="1">
+      <div class="pane" data-p="effect" data-solo="1">
+ <div class="sep">${text('ui.target')}</div>
+ <select id="target" aria-label="${text('ui.target')}"></select>
+ <div class="row" data-help="shield">${text('ui.block')}<input id="shield" type="number" min="0" max="999999"><button class="btn" id="shieldSet">${text('ui.set')}</button></div>
+ <div class="chips" id="current"></div>
+ <div class="sep">${text('ui.status_effects')}</div>
+ <input id="fxQuery" type="text" placeholder="${text('ui.search_effects')}">
+ <div class="options" id="fxList"></div>
+ <button class="preview" id="fxPreview" data-help="fx"></button>
+ <div class="row">${text('ui.stacks')}<input id="layers" type="number" min="0" max="999"><button class="btn" id="less">−</button><button class="btn" id="more">＋</button><button class="btn" id="layerSet">${text('ui.set')}</button><button class="btn" id="clearFx">${text('ui.clear')}</button></div>
+ <div id="fxMsg" role="status"></div>
+</div><div class="pane" data-p="library" data-solo="1">
  <div class="sep">${text('ui.deck_hand')}</div>
  <input type="text" id="ownedQuery" placeholder="${text('ui.find_a_card')}">
  <div class="grid2"><button class="btn" id="b-up-all">${text('ui.upgrade_all')}</button><button class="btn" id="b-down-all">${text('ui.downgrade_all')}</button></div>

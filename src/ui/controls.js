@@ -13,7 +13,25 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
   };
   const ex = () => api()?.extended;
   const face = createFacePreview(tip, win);
+  const icons = new Map();
+  const statusName = key => ex()?.statusName?.(key) || key;
   const relicInfo = node => [node.querySelector('.pickText')?.textContent, node.getAttribute('aria-description')];
+  function iconFor(key) {
+    if (!icons.has(key)) {
+      const data = ex()?.effectBadge(key);
+      const mark = document.createElement('i');
+      mark.className = 'fxIcon';
+      mark.setAttribute('aria-hidden', 'true');
+      if (data?.icon) {
+        mark.style.setProperty('--c', data.color);
+        mark.innerHTML = data.icon;
+      }
+      if (!mark.querySelector('svg > *')) mark.textContent = statusName(key)[0];
+      icons.set(key, mark);
+    }
+    return icons.get(key).cloneNode(true);
+  }
+  el('shield').parentElement.prepend(iconFor(':shield'));
   const enabled = () => api()?.isOnline() === false;
   const cardInfo = (id, up, live, bugs) => {
     const d = ex()?.info(id);
@@ -48,6 +66,11 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     rows = [],
     armed,
     anchor;
+  const effectInfo = k => {
+    const n = unit?.st?.[k] || 0,
+      [name, desc] = ex()?.statusInfo(k, n) || [statusName(k), ''];
+    return [name, n ? msg('ui.effect.stacks', { count: n }) : msg('ui.inactive_1_stack_shown'), plain(desc)];
+  };
   const hide = () => {
     if (!tip.hidden) tip.hidden = true;
     anchor = null;
@@ -88,7 +111,16 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     }
     tip.classList.remove('faceTip');
     let lines =
-      k === 'owned' && row
+      k === 'shield'
+        ? [
+            msg('ui.block'),
+            msg('ui.effect.block', { count: unit?.block || 0 }),
+            msg('ui.block.description'),
+            msg('ui.block.piercing'),
+          ]
+        : k === 'fx'
+          ? effectInfo(node.dataset.key || fx)
+          : k === 'owned' && row
             ? cardInfo(row.card.id, row.card.up, row.live, row.card.bugs)
             : k === 'relic'
               ? relicInfo(node)
@@ -103,7 +135,10 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
         return item;
       }),
     );
-    if (k === 'relic') {
+    if (k === 'fx' || k === 'shield') {
+      const key = k === 'shield' ? ':shield' : node.dataset.key || fx;
+      if (key) tip.firstChild.prepend(iconFor(key));
+    } else if (k === 'relic') {
       const icon = node.querySelector('img');
       if (icon) tip.firstChild.prepend(icon.cloneNode());
     }
@@ -232,6 +267,91 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     if (!reuse) cardList.replaceChildren(...cards.map(row => row.button));
     filterCards(true);
   }
+  const fxQuery = el('fxQuery'), fxList = el('fxList');
+  let effects = [], chosenEffect, previewCount;
+  function renderFx() {
+    const active = Object.keys(unit?.st || {}).filter(k => Number.isFinite(unit.st[k]));
+    const available = new Set([...(ex()?.statusKeys?.() || []), ...active]);
+    effects = Array.from(available, key => {
+      const name = statusName(key), button = document.createElement('button');
+      const label = document.createElement('span');
+      label.textContent = name;
+      button.type = 'button';
+      button.append(iconFor(key), label);
+      Object.assign(button.dataset, { help: 'fx', key });
+      return { button, key, search: (name + key).toLowerCase(), hidden: false };
+    });
+    fxList.replaceChildren(...effects.map(row => row.button));
+    previewCount = undefined;
+    filterEffects();
+  }
+  function filterEffects() {
+    const selected = filterRows(effects, fxQuery, effects.findIndex(row => row.key === fx));
+    choose(effects[selected]?.button);
+  }
+  function choose(button) {
+    const k = button?.dataset.key;
+    if (fx !== k) {
+      clean('layers');
+      previewCount = undefined;
+    }
+    fx = k;
+    chosenEffect?.classList.remove('chosen');
+    chosenEffect = button;
+    chosenEffect?.classList.add('chosen');
+    syncFx();
+  }
+  function syncFx() {
+    const count = unit?.st?.[fx] || 0;
+    val('layers', count);
+    val('shield', unit?.block || 0);
+    if (count === previewCount) return;
+    previewCount = count;
+    el('layers').min = fx === 'pride' || fx === 'liq' ? -999 : 0;
+    const info = fx ? effectInfo(fx).join(' · ') : msg('ui.no_matching_effects');
+    const preview = el('fxPreview');
+    if (preview.dataset.summary !== info || preview.dataset.key !== (fx || '')) {
+      preview.dataset.summary = info;
+      preview.dataset.key = fx || '';
+      preview.textContent = info;
+      if (fx) preview.prepend(iconFor(fx));
+    }
+  }
+  function target(u) {
+    unit = u;
+    sig = '';
+    clean('shield');
+    clean('layers');
+    renderFx();
+  }
+  fxQuery.oninput = filterEffects;
+  fxList.addEventListener('click', e => {
+    const button = e.target.closest('button[data-key]');
+    if (button && !button.hidden) choose(button);
+  });
+  el('target').onchange = () => target(units[el('target').selectedIndex]);
+  for (const id of ['less', 'more', 'layerSet', 'clearFx', 'shieldSet']) {
+    const edit = () =>
+      note(
+        'fxMsg',
+        () => {
+          const block = id === 'shieldSet',
+            key = block ? ':shield' : fx,
+            input = block ? 'shield' : 'layers';
+          const n = unit?.st?.[fx] || 0;
+          ex().changeValue(
+            unit,
+            key,
+            id === 'less' ? n - 1 : id === 'more' ? n + 1 : id === 'clearFx' ? 0 : el(input).valueAsNumber,
+          );
+          clean(input);
+          syncFx();
+        },
+        msg('ui.applied'),
+      );
+    el(id).onclick = edit;
+    if (id.endsWith('Set')) watch(id === 'shieldSet' ? 'shield' : 'layers', edit);
+  }
   function owned() {
     const next = ex().deckRows(),
       q = el('ownedQuery').value.trim().toLowerCase();
@@ -330,12 +450,59 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
       }
       return;
     }
+    const next = s.units || [];
+    if (next.length !== units.length || next.some((x, i) => x !== units[i])) {
+      units = next;
+      el('target').replaceChildren(
+        ...(units.length
+          ? units.map((u, i) => new Option(i ? (u.def?.name || msg('ui.enemy')) + ' · ' + i : msg('ui.self'), i))
+          : [new Option(msg('ui.editable_in_combat'), '')]),
+      );
+      if (!units.includes(unit)) target(units[0]);
+      el('target').selectedIndex = Math.max(0, units.indexOf(unit));
+    }
+    for (const id of ['shieldSet', 'layerSet', 'clearFx', 'less', 'more']) {
+      const button = el(id), disabled = !unit || !!s.busy || (!fx && id !== 'shieldSet');
+      if (button.disabled !== disabled) button.disabled = disabled;
+    }
+    const stacks = Object.entries(unit?.st || {}).filter(([k, n]) => Number.isFinite(n) && n);
+    const key = JSON.stringify(stacks);
+    if (key !== sig) {
+      sig = key;
+      el('current').replaceChildren(
+        ...stacks.map(([k, n]) => {
+          const a = btn(statusName(k) + ' × ' + n, () => {
+            fxQuery.value = '';
+            const index = effects.findIndex(row => row.key === k);
+            if (index < 0) {
+              fx = k;
+              renderFx();
+            } else {
+              filterRows(effects, fxQuery, index);
+              choose(effects[index].button);
+            }
+          });
+          a.prepend(iconFor(k));
+          Object.assign(a.dataset, { help: 'fx', key: k });
+          return a;
+        }),
+      );
+    }
+    syncFx();
   }
+  el('target').add(new Option(msg('ui.editable_in_combat'), ''));
+  renderFx();
   root.addEventListener('click', () => queueMicrotask(tick));
   setInterval(tick, 220);
   root.addEventListener('localechange', () => {
     hide();
     sig = deckSig = '';
+    for (const [i, option] of Array.from(el('target').options).entries()) {
+      option.textContent = !units.length ? msg('ui.editable_in_combat')
+        : i ? (units[i]?.def?.name || msg('ui.enemy')) + ' · ' + i : msg('ui.self');
+    }
+    previewCount = undefined;
+    syncFx();
     tick();
   });
   return { rebuild, hide, show, tick };

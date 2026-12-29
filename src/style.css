@@ -156,6 +156,9 @@ label.chk input:checked::after{border-color:white}
 .ownedRow{display:flex;align-items:center;gap:5px;border-radius:10px;padding:3px}
 .ownedRow button:first-child{flex:1}
 .act{padding:4px 10px;font-size:15px}
+.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chips button{border-radius:16px;background:var(--ink);font-size:15px;color:white;padding:5px 10px}
+.chips button:hover{background:var(--sea)}
 .preview{background:#fff3d4;text-align:left;line-height:1.55;font:14px/1.5 var(--body);padding:7px 10px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 [role=status]{color:#006e68;font-size:14px}
 [role=status]:empty,.chips:empty{display:none}
@@ -255,6 +258,14 @@ label.chk input:checked::after{border-color:white}
 
 
 #help.faceTip{width:auto;max-height:none;white-space:normal;padding:0;border-radius:0;background:none;box-shadow:none;overflow:visible;overflow-wrap:normal}
+.fxIcon{--c:var(--sea);width:25px;height:25px;flex:none;border-radius:50%;background:var(--c);color:white;display:inline-grid;place-items:center;border:2px solid white;box-shadow:0 1px 4px #1b1f3b42;vertical-align:middle;pointer-events:none;font:14px/1 var(--head)}
+.fxIcon svg{display:block;width:16px;height:16px}
+#fxList button,#current button{display:flex;align-items:center;gap:6px;padding:5px 7px}
+#fxList button{min-width:0;min-height:36px}
+#fxList button span{min-width:0;overflow:hidden;text-overflow:ellipsis;font:inherit}
+#current button{padding:3px 10px 3px 4px}
+#fxPreview .fxIcon,#help .fxIcon{margin-right:6px}
+#help b .fxIcon{vertical-align:-5px}
 
 /* Language picker and English layout */
 .langPick{margin-bottom:10px;text-align:left}

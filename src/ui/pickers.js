@@ -8,6 +8,7 @@ export function pickers(root, aux) {
   const labels = {
     'relic-sel': 'ui.relics',
     'boss-sel': 'ui.boss',
+    target: 'ui.target',
   };
   const create = (tag, cls, text) => {
     const x = document.createElement(tag);

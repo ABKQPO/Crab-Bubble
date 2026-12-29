@@ -222,6 +222,9 @@ async function testVendingAds() {
 export async function run() {
   console.log('\n=== 8. Overlay, locale data and ad rules ===');
   const html = renderOverlayHtml('');
+  const header = html.slice(html.indexOf('class="panelBody"'), html.indexOf('class="content"'));
+  assert.deepEqual([...header.matchAll(/data-t="(\w+)"/g)].map(m => m[1]),
+    ['combat', 'effect', 'deck', 'library', 'run', 'agi', 'misc'], 'all tabs sit outside the scrolling content');
   assert.match(html, /id="resizeGrip"[^>]+aria-label=/);
   assert.match(html, /id="resetStatus">重置当前界面的状态栏位置/);
   assert.deepEqual(panelSize(-10, 95), { menuWidth: 340, menuHeight: 240 });

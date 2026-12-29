@@ -140,6 +140,56 @@ export function createActions(
     if (!state.b || state.busy) throw Error(msg('ui.error.not_playable'));
     return state;
   }
+  function statusInfo(key, n) {
+    const def = S.statusDefs?.[key];
+    if (def?.name && typeof def.text === 'function') {
+      try { return [def.name, def.text(n || 1)]; } catch { /* fall back to the battle view */ }
+    }
+    const { view } = scene();
+    if (!view?.statuses) return;
+    const tmp = { sts: document.createElement('div') };
+    try {
+      view.statuses(tmp, { [key]: n || 1 });
+      const tip = tmp.sts.firstElementChild?.dataset.tipHtml;
+      if (!tip) return;
+      const doc = new DOMParser().parseFromString(tip, 'text/html'),
+        title = doc.querySelector('b');
+      const name = title?.textContent;
+      title?.remove();
+      return [name, doc.body.textContent.trim()];
+    } catch {}
+  }
+  function changeValue(unit, key, n) {
+    const { units, b } = checkedBattle();
+    if (!units.includes(unit)) throw Error(msg('ui.error.stale_target'));
+    const shield = key === ':shield',
+      target = shield ? unit : unit.st,
+      k = shield ? 'block' : key;
+    if (
+      !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(k) ||
+      k in Object.prototype ||
+      (!shield && !statusInfo(k, 1) && !Object.hasOwn(target, k))
+    )
+      throw Error(msg('ui.this_effect_cannot_be_changed'));
+    const had = Object.hasOwn(target, k),
+      before = target[k],
+      fresh = unit.fresh?.[k];
+    if (had && !Number.isFinite(before)) throw Error(msg('ui.this_effect_does_not_use_stacks'));
+    if (!Number.isSafeInteger(n) || n < (['pride', 'liq'].includes(k) ? -999 : 0) || n > (shield ? 999999 : 999))
+      throw Error(msg('ui.enter_a_value_within_the_allowed_range'));
+    try {
+      if (!shield && n === 0) {
+        delete target[k];
+        if (unit.fresh) delete unit.fresh[k];
+      } else target[k] = n;
+      repaint();
+    } catch (e) {
+      if (had) target[k] = before;
+      else delete target[k];
+      if (fresh !== undefined) unit.fresh[k] = fresh;
+      throw e;
+    }
+  }
   function deckRows() {
     const run = STATE?.run;
     if (!local() || !run) return [];
@@ -269,6 +319,17 @@ export function createActions(
     repaint();
     saveRun?.();
   }
+  function effectBadge(key) {
+    const color = key === ':shield' ? '#2f7fd6' : S.statusDefs?.[key]?.color;
+    const icon = S.iconSvg?.(key === ':shield' ? 'defend' : key);
+    if (color && icon) return { color, icon };
+    const tmp = { sts: document.createElement('div') };
+    try {
+      S.BattleView?.prototype.statuses?.(tmp, { [key]: 1 });
+      const st = tmp.sts.firstElementChild;
+      if (st) return { color: st.style.getPropertyValue('--c'), icon: st.querySelector('svg')?.outerHTML };
+    } catch {}
+  }
   function describeCard(card) {
     if (!CARDS?.[card.id] || typeof S.describeCard !== 'function') return;
     try {
@@ -287,8 +348,13 @@ export function createActions(
   }
   const extended = {
     scene,
+    statusInfo,
+    statusKeys: () => Object.keys(S.statusDefs || {}),
+    statusName,
     describeCard,
+    effectBadge,
     previewFace,
+    changeValue,
     deckRows,
     deckChange,
     redeal,
