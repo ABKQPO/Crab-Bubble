@@ -748,32 +748,32 @@ export function createAutoBattle(H, S, env = {}) {
     if (!H.cfg.autoBattle || !doc) return false;
     const rawB = bv?.b;
     if (!bv || !rawB || rawB.over || bv.down || bv.timeup) {
-      if (bv) bv._chaQuick = null;
+      if (bv) bv._cbQuick = null;
       return false;
     }
     const now = nowMs ?? (typeof performance !== 'undefined' ? performance.now() : Date.now());
-    const q = bv._chaQuick;
+    const q = bv._cbQuick;
     if (q) {
       if (now > q.due + (q.kind === 'team' ? 600 : 450)) {
-        bv._chaQuick = null;
+        bv._cbQuick = null;
         return false;
       }
       if (q.kind === 'ring') {
         const ringBtn = doc.querySelector('#quick button.qte.ring:not(:disabled)');
         if (!ringBtn) {
-          if (now - q.openedAt > 300) bv._chaQuick = null;
+          if (now - q.openedAt > 300) bv._cbQuick = null;
           return false;
         }
         const leadMs = Math.min(30, Math.max(10, Math.round((q.win || 0.2) * 150)));
         if (now < q.due - leadMs) return 'wait';
         const hit = fireQtePointerDown(ringBtn);
-        bv._chaQuick = null;
+        bv._cbQuick = null;
         return hit;
       }
       if (q.kind === 'dots') {
         const dotBtn = doc.querySelector('#quick button.qte.dot.on:not(:disabled)');
         if (!dotBtn) {
-          if (now - q.openedAt > 300) bv._chaQuick = null;
+          if (now - q.openedAt > 300) bv._cbQuick = null;
           return false;
         }
         if (now - (q.lastTapAt || 0) < 75) return 'wait';
@@ -783,7 +783,7 @@ export function createAutoBattle(H, S, env = {}) {
       if (q.kind === 'mash' || q.kind === 'team') {
         const mashBtn = doc.querySelector('#quick button.qte.mash:not(:disabled)');
         if (!mashBtn) {
-          if (now - q.openedAt > 300) bv._chaQuick = null;
+          if (now - q.openedAt > 300) bv._cbQuick = null;
           return false;
         }
         if (now > q.due) return false;
@@ -832,7 +832,7 @@ export function createAutoBattle(H, S, env = {}) {
     const tickQte = () => {
       let res = false;
       try { res = stepAutoQte(); } catch {}
-      const active = Boolean(res || STATE?.bv?._chaQuick);
+      const active = Boolean(res || STATE?.bv?._cbQuick);
       const delay = H.cfg.autoBattle
         ? (active ? 25 : (STATE?.bv?.b?.far && !STATE.bv.b.over ? 120 : 350))
         : 350;

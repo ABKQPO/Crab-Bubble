@@ -1,12 +1,12 @@
-# CrabHook Adventure
+# Crab-Bubble
 
 Multilingual browser trainer for **Fishing Crab Adventure** ([https://cubk.cn/rust-adventure/](https://cubk.cn/rust-adventure/)).
 
 ## Quick Install
 
-- **Userscript (Recommended)**: Install [CrabHook-Adventure.user.js](https://github.com/Loyisa/CrabHook-Adventure/releases/latest/download/CrabHook-Adventure.user.js) with Tampermonkey / Violentmonkey / ScriptCat / Safari Userscripts.
-- **Bookmarklet**: Copy [CrabHook-Adventure.bookmarklet.txt](https://github.com/Loyisa/CrabHook-Adventure/releases/latest/download/CrabHook-Adventure.bookmarklet.txt) as a browser bookmark URL and click it on the game page.
-- **DevTools Console**: Paste [CrabHook-Adventure.min.js](https://github.com/Loyisa/CrabHook-Adventure/releases/latest/download/CrabHook-Adventure.min.js) into F12 Console.
+- **Userscript (Recommended)**: Install [Crab-Bubble.user.js](https://github.com/ABKQPO/Crab-Bubble/releases/latest/download/Crab-Bubble.user.js) with Tampermonkey / Violentmonkey / ScriptCat / Safari Userscripts.
+- **Bookmarklet**: Copy [Crab-Bubble.bookmarklet.txt](https://github.com/ABKQPO/Crab-Bubble/releases/latest/download/Crab-Bubble.bookmarklet.txt) as a browser bookmark URL and click it on the game page.
+- **DevTools Console**: Paste [Crab-Bubble.min.js](https://github.com/ABKQPO/Crab-Bubble/releases/latest/download/Crab-Bubble.min.js) into F12 Console.
 
 > Desktop hotkey: **`INS`** (Windows/Linux) or **`Right Shift`** (macOS); drag the resize handle (or use the arrow keys; double-click to reset) to resize the panel. On mobile, tap the floating crab to open the panel, or drag to reposition it.
 
@@ -41,9 +41,9 @@ Multilingual browser trainer for **Fishing Crab Adventure** ([https://cubk.cn/ru
 
 ## Language
 
-Open **Settings → CrabHook language** to follow the game’s locale or pick an independent language for the panel (`zh_CN`, `zh_TW`, `zh_HK`, `en_US`). Your choice is saved under `crab-hook-locale` without altering the game’s own settings, while card faces, relics, and stack-dependent effect descriptions always pull live from the running game.
+Open **Settings → Crab-Bubble language** to follow the game’s locale or pick an independent language for the panel (`zh_CN`, `zh_TW`, `zh_HK`, `en_US`). Your choice is saved under `crab-bubble-locale` without altering the game’s own settings, while card faces, relics, and stack-dependent effect descriptions always pull live from the running game.
 
-All four catalogs in [`src/lang/`](src/lang) share a single set of stable message IDs (for example, `ui.no_ads` for a checkbox label and `choice.boon_fund.cash` for an event reward). Keep one string per key and preserve all `{placeholder}` tokens. Use `msg(key, params)` for named substitutions, `format(key, ...args)` for positional arguments, and `messages(tree)` for nested structures. When matching text-only game options, the advisor checks the game’s active translator first and falls back to localized catalog aliases.
+All four catalogs in [`src/lang/`](src/lang) share a single set of stable message IDs (for example, `ui.no_ads` for a checkbox label and `ui.app_name` for the panel title). Keep one string per key and preserve all `{placeholder}` tokens. Use `msg(key, params)` for named substitutions, `format(key, ...args)` for positional arguments, and `messages(tree)` for nested structures. The advisor matches game options using the running game’s localized text.
 
 After editing translations, run `npm run build` followed by `npm test -- i18n` to verify catalog parity, placeholders, and localized option matchers.
 
@@ -56,7 +56,7 @@ npm test
 ```
 
 Outputs in `dist/`:
-- `CrabHook-Adventure.js` (readable DevTools console script)
-- `CrabHook-Adventure.min.js` (minified console script)
-- `CrabHook-Adventure.user.js` (Tampermonkey / Violentmonkey userscript)
-- `CrabHook-Adventure.bookmarklet.txt` (gzip self-extracting `javascript:` bookmarklet)
+- `Crab-Bubble.js` (readable DevTools console script)
+- `Crab-Bubble.min.js` (minified console script)
+- `Crab-Bubble.user.js` (Tampermonkey / Violentmonkey userscript)
+- `Crab-Bubble.bookmarklet.txt` (gzip self-extracting `javascript:` bookmarklet)

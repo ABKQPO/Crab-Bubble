@@ -30,7 +30,7 @@ console.log('\n=== 4. Audio, rAF & Storage Isolation Verification ===');
     pause() { this.pauses++; }
   }
 
-  // Simulate an ALREADY-RUNNING old game's AudioContext & Audio BEFORE CrabHook is injected
+  // Simulate an ALREADY-RUNNING old game's AudioContext & Audio BEFORE Crab-Bubble is injected
   const oldCtx = new FakeAudioContext();
   const oldAudio = new FakeHTMLMediaElement('assets/bgm/title.mp3');
   let oldAeCalled = 0;
@@ -84,7 +84,7 @@ console.log('\n=== 4. Audio, rAF & Storage Isolation Verification ===');
 
   // Verify old module calling new AudioContext() gets SilentAudioCtx
   const lateOldCtx = new fakeWin.AudioContext();
-  assert.equal(lateOldCtx.__chaKilled, true, 'late unpatched new AudioContext returns SilentAudioCtx');
+  assert.equal(lateOldCtx.__cbKilled, true, 'late unpatched new AudioContext returns SilentAudioCtx');
   assert.equal(lateOldCtx.state, 'running', 'SilentAudioCtx state is running');
   assert.equal(lateOldCtx.currentTime, -1e9, 'SilentAudioCtx currentTime is -1e9');
 
@@ -116,7 +116,7 @@ console.log('\n=== 4. Audio, rAF & Storage Isolation Verification ===');
   const shopAdVideo = new FakeHTMLMediaElement('assets/video/ad1.mp4');
   shopAdVideo.tagName = 'VIDEO';
   await shopAdVideo.play();
-  assert.equal(shopAdVideo.plays, 1, 'V16 <video> element plays normally without __chaGen tag');
+  assert.equal(shopAdVideo.plays, 1, 'V16 <video> element plays normally without __cbGen tag');
   assert.equal(shopAdVideo.muted, false, 'V16 <video> element is NOT muted by audio isolation');
   assert.equal(shopAdVideo.pauses, 0, 'V16 <video> element is NOT paused by audio isolation');
 
@@ -160,7 +160,7 @@ console.log('\n=== 4. Audio, rAF & Storage Isolation Verification ===');
   const adNode = { id: 'ad4', remove() { quickRemoved++; } };
   const homeNode = { id: 'home', remove() { quickRemoved++; } };
   const slopNode = { id: '', classList: { contains: c => c === 'slophost' }, remove() { quickRemoved++; } };
-  const keepNode = { id: 'crabhook-adv-root', remove() { quickRemoved -= 100; } };
+  const keepNode = { id: 'crab-bubble-root', remove() { quickRemoved -= 100; } };
   const origDocBody = fakeDoc.body;
   fakeDoc.body = {
     children: [quickNode, snowNode, cageNode, adNode, homeNode, slopNode, keepNode],

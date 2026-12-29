@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {
-  catalogs, detectLanguage, format, hookLocale, keys,
-  messages, msg, plural, setGameLanguage, setHookLanguage, tags,
+  catalogs, detectLanguage, format, panelLocale, keys,
+  messages, msg, plural, setGameLanguage, setPanelLanguage, tags,
 } from '../src/lang/index.js';
 import { bossGroups, cardSchools, chapterLabel, saveChapters } from '../src/ui/language.js';
 import { matchByPrefix, matchChoiceId, getMatchers, matchForgePromptId, extractBugsFromText } from '../src/ui/matchers.js';
@@ -23,8 +23,8 @@ export async function run() {
     assert.equal(keyCount, keys.length, locale + ' duplicate or missing keys');
     assert.deepEqual(Object.keys(dict), orderedKeys, locale + ' message order');
     setGameLanguage(tag);
-    setHookLanguage('auto');
-    assert.equal(hookLocale(), locale);
+    setPanelLanguage('auto');
+    assert.equal(panelLocale(), locale);
     for (const key of keys) {
       assert.match(key, /^[a-zA-Z0-9_]+(?:\.[a-zA-Z0-9_]+)+$/);
       assert.ok(typeof dict[key] === 'string' && dict[key].trim(), locale + ' empty ' + key);
@@ -36,6 +36,13 @@ export async function run() {
       assert.ok(dict[key], key);
       return msg(key);
     });
+    assert.equal(dict['ui.app_name'], 'Crab-Bubble', locale);
+    assert.ok(markup.includes('id="tt">Crab-Bubble v1.8.0</span>'), locale);
+    assert.ok(markup.includes('id="wm" title="Crab-Bubble v1.8.0"'), locale);
+    assert.ok(markup.includes(`aria-label="${dict['ui.open_panel']}"`), locale);
+    for (const key of ['language.menu', 'ui.open_panel', 'ui.opened']) {
+      assert.ok(dict[key].includes('Crab-Bubble'), locale + ' ' + key);
+    }
     assert.ok(markup.includes(dict['ui.no_ads']));
     if (locale === 'en_US') assert.doesNotMatch(markup, /\p{Script=Han}/u);
     assert.equal(format('ui.multiplier', 3), dict['ui.multiplier'].replace('{0}', 3));
@@ -50,17 +57,17 @@ export async function run() {
   assert.equal(detectLanguage(['fr']), 'zh-CN');
   checkGameFields();
   setGameLanguage('en');
-  setHookLanguage('zh-HK');
+  setPanelLanguage('zh-HK');
   assert.equal(msg('ui.flashlight_charge'), '電筒電量');
   setGameLanguage('zh-TW');
-  assert.equal(hookLocale(), 'zh_HK', 'manual selection stays independent from the game');
-  setHookLanguage('auto');
-  assert.equal(hookLocale(), 'zh_TW');
+  assert.equal(panelLocale(), 'zh_HK', 'manual selection stays independent from the game');
+  setPanelLanguage('auto');
+  assert.equal(panelLocale(), 'zh_TW');
   setGameLanguage('en-US');
-  setHookLanguage('zh-TW');
+  setPanelLanguage('zh-TW');
   assert.equal(msg('ui.flashlight_charge'), '手電筒電量');
   assert.equal(msg('ui.no_ads'), '封鎖廣告');
-  setHookLanguage('auto');
+  setPanelLanguage('auto');
   assert.equal(plural('ui.picker.count', 1), '1 item');
   assert.equal(plural('ui.picker.count', 2), '2 items');
   setGameLanguage('zh-CN');
@@ -102,7 +109,7 @@ function checkGameFields() {
   });
   const m = getMatchers(game);
   for (const lang of ['en', 'zh-CN', 'zh-TW', 'zh-HK']) {
-    setHookLanguage(lang);
+    setPanelLanguage(lang);
     assert.equal(formatAdvice('+2 Weak', game), '@effect/weak +2');
     assert.equal(formatAdvice('-1 Pride', game), '@effect/pride -1');
     assert.equal(formatAdvice('CONFUSE / Junk Card', game), '@effect/confuse · @junk');
@@ -144,7 +151,7 @@ function checkGameFields() {
   assert.equal(names.mech, 'Robot');
   assert.equal(names.alameda, 'Market');
   assert.equal(names.purge, 'Escape');
-  setHookLanguage('zh-HK');
+  setPanelLanguage('zh-HK');
   assert.deepEqual(bossGroups(game), groups);
   assert.equal(matchChoiceId('Σ', getMatchers(game)), 'boon_fund');
   assert.equal(bossGroups({})[0].options[0].name, 'react');

@@ -63,7 +63,7 @@ export async function handleMobileOuterShell(getEntrySource) {
         !new URLSearchParams(doc.location.search).has('in')
       )
         return false;
-      if (child.__CHA__?._loading || child.__CHA__?._mounted || doc.getElementById('crabhook-adv-root')) return true;
+      if (child.__CRAB_BUBBLE__?._loading || child.__CRAB_BUBBLE__?._mounted || doc.getElementById('crab-bubble-root')) return true;
       const source = getEntrySource?.();
       if (source) child.Function(source)();
       return true;
@@ -138,7 +138,7 @@ function watchOriginalBootFinish() {
     await waitBody();
     const captureBoot = () => {
       const b = document.getElementById('boot');
-      if (b && !b.dataset.chaCover && !bootHtml) bootHtml = b.innerHTML;
+      if (b && !b.dataset.crabBubbleCover && !bootHtml) bootHtml = b.innerHTML;
     };
     captureBoot();
     if (document.getElementById('ui') && !document.getElementById('boot')) return;
@@ -153,7 +153,7 @@ function watchOriginalBootFinish() {
         if (insertCover && bootHtml && !document.getElementById('boot')) {
           const cover = document.createElement('div');
           cover.id = 'boot';
-          cover.dataset.chaCover = '1';
+          cover.dataset.crabBubbleCover = '1';
           cover.innerHTML = bootHtml;
           document.body.appendChild(cover);
         }
@@ -193,7 +193,7 @@ export async function bootPatchedGame({ hack, getApi }) {
   if (!scriptEl?.src) {
     hack._loading = false;
     iso.restore();
-    console.error('[CrabHook-Adv] Game module script not found on this page.');
+    console.error('[Crab-Bubble] Game module script not found on this page.');
     return false;
   }
 
@@ -221,14 +221,14 @@ export async function bootPatchedGame({ hack, getApi }) {
   } catch (err) {
     hack._loading = false;
     iso.restore();
-    console.error('[CrabHook-Adv] Failed to fetch game bundle:', err);
+    console.error('[Crab-Bubble] Failed to fetch game bundle:', err);
     return false;
   }
 
   const { code: patchedCode, symbols } = patchGameCode(gameCode, moduleBaseUrl);
   const missingCritical = ['BattleEngine', 'STATE', 'CARDS'].filter(k => !symbols[k]);
   if (missingCritical.length) {
-    console.warn('[CrabHook-Adv] Some game symbols were not matched:', missingCritical.join(', '));
+    console.warn('[Crab-Bubble] Some game symbols were not matched:', missingCritical.join(', '));
   }
 
   await waitBody();
@@ -259,11 +259,11 @@ export async function bootPatchedGame({ hack, getApi }) {
   } catch (err) {
     hack._loading = false;
     iso.restore();
-    document.querySelector('#boot[data-cha-cover="1"]')?.remove();
-    console.error('[CrabHook-Adv] Failed to boot patched game module:', err);
+    document.querySelector('#boot[data-crab-bubble-cover="1"]')?.remove();
+    console.error('[Crab-Bubble] Failed to boot patched game module:', err);
     return false;
   } finally {
-    document.querySelector('#boot[data-cha-cover="1"]')?.remove();
+    document.querySelector('#boot[data-crab-bubble-cover="1"]')?.remove();
     setTimeout(() => {
       URL.revokeObjectURL(blobUrl);
     }, 8000);

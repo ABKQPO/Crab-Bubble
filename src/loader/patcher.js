@@ -261,7 +261,7 @@ function patchVendingAds(code) {
   if (!discount || discount[1] !== entry[2]) return code;
 
   // Skip before selecting a clip so we neither create a video nor change viewing history.
-  const skip = `if(window.__CHA__?._shouldBlockAds?.()){try{${discount[0]};${reset[1]}}finally{${entry[1]}.value=!1}return}`;
+  const skip = `if(window.__CRAB_BUBBLE__?._shouldBlockAds?.()){try{${discount[0]};${reset[1]}}finally{${entry[1]}.value=!1}return}`;
   const at = start + pos;
   return code.slice(0, at) + skip + code.slice(at);
 }
@@ -273,24 +273,24 @@ export function patchGameCode(rawCode, baseUrl) {
   let code = patchVendingAds(rewriteModuleImports(rawCode, baseUrl));
 
   // Route rAF, localStorage.setItem, AudioContext, and Audio through generation-tagged wrappers
-  code = code.replace(/([A-Za-z0-9_$]+)\.requestAnimationFrame\s*\(/g, 'window.__CHA__._rafOn($1,');
-  code = code.replace(/(?<![.\w$])requestAnimationFrame\b/g, 'window.__CHA__._raf');
-  code = code.replace(/\blocalStorage\.setItem\s*\(/g, 'window.__CHA__._setItem(');
-  code = code.replace(/\blocalStorage\.removeItem\s*\(/g, 'window.__CHA__._removeItem(');
+  code = code.replace(/([A-Za-z0-9_$]+)\.requestAnimationFrame\s*\(/g, 'window.__CRAB_BUBBLE__._rafOn($1,');
+  code = code.replace(/(?<![.\w$])requestAnimationFrame\b/g, 'window.__CRAB_BUBBLE__._raf');
+  code = code.replace(/\blocalStorage\.setItem\s*\(/g, 'window.__CRAB_BUBBLE__._setItem(');
+  code = code.replace(/\blocalStorage\.removeItem\s*\(/g, 'window.__CRAB_BUBBLE__._removeItem(');
   code = code.replace(
     /new\s*\(\s*window\.AudioContext\s*\|\|\s*window\.webkitAudioContext\s*\)/g,
-    'new window.__CHA__._AudioCtx'
+    'new window.__CRAB_BUBBLE__._AudioCtx'
   );
-  code = code.replace(/new\s+(?:window\.)?(?:webkit)?AudioContext\b/g, 'new window.__CHA__._AudioCtx');
-  code = code.replace(/new\s+(?:window\.)?Audio\s*\(/g, 'new window.__CHA__._Audio(');
-  code = code.replace(/new\s+(?:window\.)?WebSocket\s*\(/g, 'new window.__CHA__._WebSocket(');
+  code = code.replace(/new\s+(?:window\.)?(?:webkit)?AudioContext\b/g, 'new window.__CRAB_BUBBLE__._AudioCtx');
+  code = code.replace(/new\s+(?:window\.)?Audio\s*\(/g, 'new window.__CRAB_BUBBLE__._Audio(');
+  code = code.replace(/new\s+(?:window\.)?WebSocket\s*\(/g, 'new window.__CRAB_BUBBLE__._WebSocket(');
 
   // Inject compact symbol attachment call before launch export (split build) or boot IIFE (monolithic build)
   const entries = Object.entries(symbols).map(([k, v]) =>
     k === 'WORLD_RIG' ? `getWorldRig:${v ? `()=>${v}` : 'void 0'}` : `${k}:${v || 'void 0'}`
   );
   entries.push('UI_TEXT:' + uiBindings(rawCode, symbols));
-  const attachStmt = `window.__CHA__?._attach({${entries.join(',')}})`;
+  const attachStmt = `window.__CRAB_BUBBLE__?._attach({${entries.join(',')}})`;
 
   const launchExportRe = /export\s*\{[^{}]*?\bas\s+launch\b[^{}]*\}/;
   const legacyBootRe = /\(\(e=\(\)=>[A-Za-z0-9_$]+\(!0\)\)=>[A-Za-z0-9_$]+\(e\)/;

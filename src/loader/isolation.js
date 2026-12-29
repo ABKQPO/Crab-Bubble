@@ -40,11 +40,11 @@ export function installIsolation({
   // 1. requestAnimationFrame isolation
   const origRAF = win.requestAnimationFrame.bind(win);
   win.requestAnimationFrame = cb => {
-    if (cb && cb.__chaGen === GEN) return origRAF(cb);
+    if (cb && cb.__cbGen === GEN) return origRAF(cb);
     return 0;
   };
   const taggedRAF = cb => {
-    if (typeof cb === 'function') cb.__chaGen = GEN;
+    if (typeof cb === 'function') cb.__cbGen = GEN;
     return origRAF(cb);
   };
   const taggedRAFOn = (ctx, cb) => {
@@ -85,15 +85,15 @@ export function installIsolation({
   const origMediaPlay = win.HTMLMediaElement?.prototype?.play;
 
   const killOldAudioCtx = ctx => {
-    if (!ctx || ctx.__chaGen === GEN || ctx.__chaKilled) return;
-    ctx.__chaKilled = true;
+    if (!ctx || ctx.__cbGen === GEN || ctx.__cbKilled) return;
+    ctx.__cbKilled = true;
     try { origSuspend?.call(ctx)?.catch?.(() => {}); } catch {}
     try { origClose?.call(ctx)?.catch?.(() => {}); } catch {}
   };
 
   function SilentAudioCtx() {
     return {
-      __chaKilled: true,
+      __cbKilled: true,
       state: 'running',
       currentTime: -1e9,
       sampleRate: 44100,
@@ -115,7 +115,7 @@ export function installIsolation({
   }
   function PatchedAudioCtx(...args) {
     const ctx = new OrigAudioCtx(...args);
-    ctx.__chaGen = GEN;
+    ctx.__cbGen = GEN;
     return ctx;
   }
   function SilentAudio() {
@@ -127,12 +127,12 @@ export function installIsolation({
   }
   function PatchedAudio(...args) {
     const el = new OrigAudio(...args);
-    el.__chaGen = GEN;
+    el.__cbGen = GEN;
     return el;
   }
   function SilentWebSocket() {
     return {
-      __chaKilled: true,
+      __cbKilled: true,
       readyState: 3,
       bufferedAmount: 0,
       send() {},
@@ -143,7 +143,7 @@ export function installIsolation({
   }
   function PatchedWebSocket(...args) {
     const ws = new OrigWebSocket(...args);
-    ws.__chaGen = GEN;
+    ws.__cbGen = GEN;
     return ws;
   }
 
@@ -162,7 +162,7 @@ export function installIsolation({
       configurable: true,
       enumerable: origStateDesc.enumerable,
       get() {
-        if (this.__chaGen !== GEN) {
+        if (this.__cbGen !== GEN) {
           killOldAudioCtx(this);
           return 'running';
         }
@@ -175,7 +175,7 @@ export function installIsolation({
       configurable: true,
       enumerable: origTimeDesc.enumerable,
       get() {
-        if (this.__chaGen !== GEN) {
+        if (this.__cbGen !== GEN) {
           killOldAudioCtx(this);
           return -1e9;
         }
@@ -185,7 +185,7 @@ export function installIsolation({
   }
   if (origResume) {
     AudioCtxProto.resume = function () {
-      if (this.__chaGen !== GEN) {
+      if (this.__cbGen !== GEN) {
         killOldAudioCtx(this);
         return Promise.resolve();
       }
@@ -194,7 +194,7 @@ export function installIsolation({
   }
   if (origBufStart) {
     win.AudioBufferSourceNode.prototype.start = function (...args) {
-      if (this.context && this.context.__chaGen !== GEN) {
+      if (this.context && this.context.__cbGen !== GEN) {
         killOldAudioCtx(this.context);
         return;
       }
@@ -203,7 +203,7 @@ export function installIsolation({
   }
   if (origOscStart) {
     win.OscillatorNode.prototype.start = function (...args) {
-      if (this.context && this.context.__chaGen !== GEN) {
+      if (this.context && this.context.__cbGen !== GEN) {
         killOldAudioCtx(this.context);
         return;
       }
@@ -214,7 +214,7 @@ export function installIsolation({
     win.HTMLMediaElement.prototype.play = function (...args) {
       // Only guard audio playback; <video> elements (e.g. Ch4 vending ad-discount videos & Alameda TV)
       // are created by Vue/DOM rather than `new Audio()` and must never be muted/paused here.
-      if (this.tagName !== 'VIDEO' && this.__chaGen !== GEN) {
+      if (this.tagName !== 'VIDEO' && this.__cbGen !== GEN) {
         this.muted = true;
         try { this.pause(); } catch {}
         return Promise.resolve();
@@ -249,7 +249,7 @@ export function installIsolation({
     } catch {}
     try {
       doc.querySelectorAll('audio').forEach(a => {
-        if (a.__chaGen !== GEN) { a.muted = true; a.pause(); a.src = ''; }
+        if (a.__cbGen !== GEN) { a.muted = true; a.pause(); a.src = ''; }
       });
     } catch {}
   };
@@ -266,8 +266,8 @@ export function installIsolation({
     } catch {}
     if (!doc.body) return;
     for (const child of [...doc.body.children]) {
-      if (child.id === 'crabhook-adv-root') continue;
-      if (keepBootCover && child.id === 'boot' && child.dataset?.chaCover === '1') continue;
+      if (child.id === 'crab-bubble-root') continue;
+      if (keepBootCover && child.id === 'boot' && child.dataset?.crabBubbleCover === '1') continue;
       if (
         child.tagName === 'CANVAS' ||
         child.id === 'ui' ||

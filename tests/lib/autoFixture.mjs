@@ -1,4 +1,4 @@
-import { attachCrabHookBridge } from '../../src/runtime/bridge.js';
+import { attachCrabBubbleBridge } from '../../src/runtime/bridge.js';
 
 export function createAutoBattleHarness() {
   const autoCards = {
@@ -240,6 +240,6 @@ export function createAutoBattleHarness() {
     cfg: { autoBattle: true, godMode: false, oneShot: false, infEnergy: false, dmgMult: 1, noPopups: false, noJunk: false, freezeFoes: false, speedMult: 1, noVisualFx: false },
     _bind(api) { autoApi = api; },
   };
-  attachCrabHookBridge(autoH, { BattleEngine: AutoBattleEngine, CARDS: autoCards, STATE: autoState, SPEEDS: [1, 1.8] }, autoEnv);
+  attachCrabBubbleBridge(autoH, { BattleEngine: AutoBattleEngine, CARDS: autoCards, STATE: autoState, SPEEDS: [1, 1.8] }, autoEnv);
   return { autoCards, AutoBattleEngine, ab, abv, autoState, autoEnv, autoH, autoApi };
 }

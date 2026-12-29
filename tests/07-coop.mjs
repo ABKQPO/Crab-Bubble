@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { attachCrabHookBridge } from '../src/runtime/bridge.js';
+import { attachCrabBubbleBridge } from '../src/runtime/bridge.js';
 import { adaptBattle, isGiftableBlockCard } from '../src/runtime/autoBattle/remote.js';
 import { scanActiveChoices } from '../src/ui/advisorHud.js';
 
@@ -165,7 +165,7 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
     _bind(api) { coopApi = api; },
   };
   const coopDoc = { querySelector: () => null, querySelectorAll: () => [] };
-  attachCrabHookBridge(
+  attachCrabBubbleBridge(
     coopH,
     {
       BattleEngine: CoopBattleProto,
@@ -666,7 +666,7 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   };
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'halt', s: 0, snap: { turn: 3 } });
   assert.equal(coopApi.getBattleHint(), null, 'never un-ends when halted earlier on the same turn');
-  remoteBv._chaHaltedTurn = -1;
+  remoteBv._cbHaltedTurn = -1;
 
   // 5) Same-state `lastUnendSig` anti-ping-pong guard: if un-end happened at state S and we return to S, do NOT un-end again!
   assert.equal(coopApi.stepAutoBattle(), true, 'un-ends once on turn 3 state S');
@@ -1044,10 +1044,10 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   assert.equal(ch.cardId, 'd_catch', 'Co-op enemy.key reverse-lookup triggers d_catch against Omega Phase 2 free');
   assert.equal(ch.reason, 'DODGE HIT', 'labels Co-op Omega Phase 2 counter as DODGE HIT');
 
-  // 2) `keyboard` (+8 dmg on 1st attack) & `_chaKeyed` tracking via `play`+`played`; `usb` used from live hand; `duck` per-turn `_chaTabbedTurn`!
+  // 2) `keyboard` (+8 dmg on 1st attack) & `_cbKeyed` tracking via `play`+`played`; `usb` used from live hand; `duck` per-turn `_cbTabbedTurn`!
   remoteBv.run.relics = ['keyboard'];
   remoteBv.run.cls = 'priest';
-  remoteBv._chaKeyed = false;
+  remoteBv._cbKeyed = false;
   remoteB.enemies = [{ i: 0, id: 'e0', def: {}, alive: true, hp: 14 }];
   remoteB.base = {
     ...remoteB.base,
@@ -1060,12 +1060,12 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   assert.equal(ch.reason, 'KILL ALL', 'Co-op keyboard relic adds +8 dmg on 1st attack (6+8=14) to spot KILL ALL');
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'play', uid: 84, id: 'println', kind: 'attack', s: 0 });
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'played', uid: 84, s: 0 });
-  assert.equal(remoteBv._chaKeyed, true, 'marks _chaKeyed=true after own attack resolves via play+played');
+  assert.equal(remoteBv._cbKeyed, true, 'marks _cbKeyed=true after own attack resolves via play+played');
   ch = coopApi.getBattleHint();
-  assert.notEqual(ch.reason, 'KILL ALL', 'after _chaKeyed=true, println deals 6 < 14 and no longer claims KILL ALL');
+  assert.notEqual(ch.reason, 'KILL ALL', 'after _cbKeyed=true, println deals 6 < 14 and no longer claims KILL ALL');
 
   remoteBv.run.relics = ['usb'];
-  remoteBv._chaUsbUsed = false;
+  remoteBv._cbUsbUsed = false;
   remoteB.enemies = [{ i: 0, id: 'e0', def: {}, alive: true, hp: 90 }];
   remoteB.base = {
     ...remoteB.base,
@@ -1085,7 +1085,7 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   assert.equal(adaptedUsb.flags.usb, true, 'derives flags.usb=true from live hand when 2-cost x_burst already costs 2');
 
   remoteBv.run.relics = ['duck'];
-  remoteBv._chaTabbedTurn = -1;
+  remoteBv._cbTabbedTurn = -1;
   remoteB.base = {
     ...remoteB.base,
     turn: 8,
@@ -1098,7 +1098,7 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   assert.equal(ch.reason, 'SAFE REPLAY', '1st Co-op Tab with duck relic is SAFE REPLAY');
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'tab', s: 0, snap: { turn: 8 } });
   ch = coopApi.getBattleHint();
-  assert.equal(ch.reason, 'TAB REPLAY', '2nd Co-op Tab on same turn clears duck SAFE REPLAY via _chaTabbedTurn');
+  assert.equal(ch.reason, 'TAB REPLAY', '2nd Co-op Tab on same turn clears duck SAFE REPLAY via _cbTabbedTurn');
   remoteB.base = { ...remoteB.base, turn: 9 };
   ch = coopApi.getBattleHint();
   assert.equal(ch.reason, 'SAFE REPLAY', 'duck SAFE REPLAY resets cleanly on next turn 9');
@@ -1106,8 +1106,8 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   remoteB.base.tab = null;
 
   // 3) Co-op `wave` (`ev.walk && ev.last`) clears dummy `rule.waves: [1]` on NG+ Slay final wave (`KILL ALL`), while normal Dark Evac enters `lastStand()`!
-  remoteBv._chaWaveLast = false;
-  remoteBv._chaRescued = false;
+  remoteBv._cbWaveLast = false;
+  remoteBv._cbRescued = false;
   remoteBv.run.dark = { ng: true, slay: true, light: 100 };
   remoteB.rule = { waves: [1] };
   remoteB.enemies = [{ i: 0, id: 'e0', def: {}, alive: true, hp: 5 }];
@@ -1128,7 +1128,7 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   assert.equal(ch.reason, 'CLEAR WAVE', 'on normal Co-op Dark Evac final wave (lastStand horde), keeps CLEAR WAVE until rescue');
   remoteBv.run.dark = null;
   remoteB.rule = {};
-  remoteBv._chaWaveLast = false;
+  remoteBv._cbWaveLast = false;
 
   // 4) 3-4p `U9` subclass `show()` hook intercepts teammate `crack` (`wrapper.naked` 1.5x) & `hit` (`svelte.slim=false`) even when subclass skips `super.show`!
   const subBv = Object.assign(new CoopSubBattleView(), remoteBv);
@@ -1334,8 +1334,8 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   remoteB.turn = 11;
   remoteBv.run.ch = 3;
   remoteBv.run.cls = 'priest';
-  remoteBv._chaFront = null;
-  remoteBv._chaFacts = 0;
+  remoteBv._cbFront = null;
+  remoteBv._cbFacts = 0;
   remoteB.enemies = [{ i: 0, id: 'spcx', def: { revive: () => 20 }, alive: true, hp: 10, landed: false }];
   remoteB.base = {
     ...remoteB.base,
@@ -1435,11 +1435,11 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   remoteBv.run.ch = 1;
 
   // 7t. Chapter 3 Hard Mode (`ops`) Co-op adapter: disables Ch3 lever scaling (`adapted.ch3 === false`),
-  //     handles `card.urge` FTT card as `BUY FTT` (`targetIdx: -1`), and tracks `bv._chaHitsTurn` for `op_four` 3x & `op_chain`!
+  //     handles `card.urge` FTT card as `BUY FTT` (`targetIdx: -1`), and tracks `bv._cbHitsTurn` for `op_four` 3x & `op_chain`!
   coopCards.op_chain = { id: 'op_chain', ops: true, type: 'attack', target: 'enemy', cost: 1, rarity: 'uncommon', school: 'kill', kw: [], n: { dmg: 5 }, up: { dmg: 7 } };
   remoteBv.run.ch = 3;
   remoteBv.run.ops = { deaths: 0 };
-  remoteBv._chaHitsTurn = 3;
+  remoteBv._cbHitsTurn = 3;
   remoteB.turn = 14;
   remoteB.base = {
     ...remoteB.base,
@@ -1453,8 +1453,8 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   };
   const opsAdapted = adaptBattle({ CARDS: coopCards, STATE: coopState }, remoteBv, remoteB, 3);
   assert.equal(opsAdapted.ch3, false, 'Co-op ops mode disables Ch3 lever scaling (adapted.ch3 === false)');
-  assert.equal(opsAdapted.outgoing(10), 30, 'Co-op ops adapter applies op_four 3x multiplier when _chaHitsTurn + 1 === four');
-  assert.equal(opsAdapted.nums(opsAdapted.hand[0]).times, 4, 'Co-op ops adapter scales op_chain times = 1 + _chaHitsTurn');
+  assert.equal(opsAdapted.outgoing(10), 30, 'Co-op ops adapter applies op_four 3x multiplier when _cbHitsTurn + 1 === four');
+  assert.equal(opsAdapted.nums(opsAdapted.hand[0]).times, 4, 'Co-op ops adapter scales op_chain times = 1 + _cbHitsTurn');
   remoteB.base.hand = [{ uid: 108, id: 'op_chain', cost: 0, urge: 1, playable: true }];
   remoteB.base.energy = 0;
   ch = coopApi.getBattleHint();
@@ -1484,10 +1484,10 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
 
   // V12 `EV.round()` resets `flags.hits = flags.again = 0` on every turn/beat (including realtime `dash`),
   // and Co-op `op_order` kill sets `adapted.flags.again = 1` for the rest of that turn!
-  remoteBv._chaHitsTurn = 3;
+  remoteBv._cbHitsTurn = 3;
   remoteB.rule = { dash: true };
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'turn', snap: { turn: 16 } });
-  assert.equal(remoteBv._chaHitsTurn, 0, 'V12 realtime dash turn event resets bv._chaHitsTurn to 0');
+  assert.equal(remoteBv._cbHitsTurn, 0, 'V12 realtime dash turn event resets bv._cbHitsTurn to 0');
   remoteB.rule = {};
   remoteB.turn = 17;
   remoteB.base.turn = 17;
@@ -1596,11 +1596,11 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   ch = coopApi.getBattleHint();
   assert.equal(ch.cardId, 'gc', 'Co-op plays gc when mid-battle leakmem was added to discard even with 0 junk in hand');
   remoteBv.run.relics = [];
-  remoteBv._chaWhitepaperUsed = false;
-  remoteBv._chaSeenTurn = null;
-  remoteBv._chaAdblockTurn = null;
-  remoteBv._chaFakeCount = 0;
-  remoteBv._chaJunkCount = 0;
+  remoteBv._cbWhitepaperUsed = false;
+  remoteBv._cbSeenTurn = null;
+  remoteBv._cbAdblockTurn = null;
+  remoteBv._cbFakeCount = 0;
+  remoteBv._cbJunkCount = 0;
 
   // Co-op real-time dash (`rule.dash` + `jV` enemy `cd` sync): preserves `baseEnemy.cd` through `adaptBattle` and focuses soonest attacker!
   remoteB.rule = { dash: true, run: { hand: 5 } };
@@ -1673,7 +1673,7 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   delete remoteBv.run.dark;
   delete remoteBv.run.ops;
   remoteBv.run.ch = 1;
-  remoteBv._chaHitsTurn = 0;
+  remoteBv._cbHitsTurn = 0;
 
   // Co-op Vending Machine (`MODALS` & `STATE.wv.hooks.stock()`): resolves A1-A5 cards + exact B1-B4 prices/poor even when `world.s.stock` is undefined!
   const coopVendStock = {
@@ -1769,13 +1769,13 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   remoteB.base.lev = null;
   remoteBv.run.ch = 1;
 
-  // Non-ops live beat (`rule.live`) `turn` event resets `_chaKeyed` and `_chaUsbUsed` (matching `AH.round()`)
+  // Non-ops live beat (`rule.live`) `turn` event resets `_cbKeyed` and `_cbUsbUsed` (matching `AH.round()`)
   remoteB.rule = { live: true };
-  remoteBv._chaKeyed = true;
-  remoteBv._chaUsbUsed = true;
+  remoteBv._cbKeyed = true;
+  remoteBv._cbUsbUsed = true;
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'turn', snap: { turn: 27, enemies: [] } });
-  assert.equal(remoteBv._chaKeyed, false, 'resets _chaKeyed on non-ops live beat turn event');
-  assert.equal(remoteBv._chaUsbUsed, false, 'resets _chaUsbUsed on non-ops live beat turn event');
+  assert.equal(remoteBv._cbKeyed, false, 'resets _cbKeyed on non-ops live beat turn event');
+  assert.equal(remoteBv._cbUsbUsed, false, 'resets _cbUsbUsed on non-ops live beat turn event');
 
   // V15 Co-op Auto-QTE (`ring`, `dots`, `mash`, `team`) via real `bv.quick` controller hook + mid-QTE fallback!
   remoteB.rule = { dash: true, run: { quick: { kinds: { ring: { secs: 1.7, win: 0.2 } } } } };
@@ -1784,7 +1784,7 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   remoteBv.timeup = false;
   remoteBv.quick = { open() {}, end() {}, down() {}, destroy() {} };
   CoopBattleViewProto.prototype.render.call(remoteBv);
-  assert.equal(remoteBv.quick._chaHooked, true, 'hooks live bv.quick controller on render');
+  assert.equal(remoteBv.quick._cbHooked, true, 'hooks live bv.quick controller on render');
 
   coopH.cfg.autoBattle = true;
   const origDocQuery = coopDoc.querySelector;
@@ -1796,15 +1796,15 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   const ringBtn = mkQteBtn();
   activeQteMap = { '#quick button.qte.ring:not(:disabled)': ringBtn };
   remoteBv.quick.open({ id: 101, kind: 'ring', secs: 1.7, who: [0, 1] });
-  assert.equal(remoteBv._chaQuick?.id, 101, 'tracks incoming ring QTE targeting local seat via bv.quick.open');
+  assert.equal(remoteBv._cbQuick?.id, 101, 'tracks incoming ring QTE targeting local seat via bv.quick.open');
   remoteBv.quick.end({ id: 101, s: 1, ok: true });
-  assert.equal(remoteBv._chaQuick?.id, 101, 'teammate solo quickEnd does NOT cancel our pending QTE');
-  const ringDue = remoteBv._chaQuick.due;
+  assert.equal(remoteBv._cbQuick?.id, 101, 'teammate solo quickEnd does NOT cancel our pending QTE');
+  const ringDue = remoteBv._cbQuick.due;
   assert.equal(coopApi.stepAutoQte(ringDue - 500), 'wait', 'ring QTE waits until optimal timing window');
   assert.equal(ringBtn.taps, 0, 'ring QTE does not click early outside ±0.2s window');
   assert.equal(coopApi.stepAutoQte(ringDue - 15), true, 'ring QTE fires right inside ±0.2s sweet spot');
   assert.equal(ringBtn.taps, 1, 'dispatched pointerdown on ring QTE button');
-  assert.equal(remoteBv._chaQuick, null, 'clears _chaQuick after completing ring QTE');
+  assert.equal(remoteBv._cbQuick, null, 'clears _cbQuick after completing ring QTE');
 
   // 1b) Mid-QTE `ring` fallback using Web Animations timing (`duration = secs*1000 + 260`)
   let animCurTime = 1200;
@@ -1823,7 +1823,7 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   const dot2 = mkQteBtn();
   activeQteMap = { '#quick button.qte.dot.on:not(:disabled)': dot1 };
   remoteBv.quick.open({ id: 102, kind: 'dots', secs: 3.4, n: 4, who: [0] });
-  const dotsStart = remoteBv._chaQuick.openedAt;
+  const dotsStart = remoteBv._cbQuick.openedAt;
   assert.equal(coopApi.stepAutoQte(dotsStart + 80), true, 'dots QTE taps active dot 1');
   assert.equal(dot1.taps, 1, 'dot 1 clicked once');
   assert.equal(coopApi.stepAutoQte(dotsStart + 100), 'wait', 'dots QTE respects 75ms tap throttle');
@@ -1831,23 +1831,23 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   assert.equal(coopApi.stepAutoQte(dotsStart + 160), true, 'dots QTE advances to dot 2 after 75ms');
   assert.equal(dot2.taps, 1, 'dot 2 clicked once');
 
-  // 3) `team` / `mash` QTE: taps continuously until `bv.quick.end` clears `_chaQuick`
+  // 3) `team` / `mash` QTE: taps continuously until `bv.quick.end` clears `_cbQuick`
   const mashBtn = mkQteBtn();
   activeQteMap = { '#quick button.qte.mash:not(:disabled)': mashBtn };
   remoteBv.quick.open({ id: 103, kind: 'team', secs: 5.0, n: 16, who: [0, 1] });
-  const mashStart = remoteBv._chaQuick.openedAt;
+  const mashStart = remoteBv._cbQuick.openedAt;
   assert.equal(coopApi.stepAutoQte(mashStart + 70), true, 'team mash QTE taps button');
   assert.equal(coopApi.stepAutoQte(mashStart + 140), true, 'team mash QTE taps again after 65ms');
   assert.equal(mashBtn.taps, 2, 'mash button tapped twice');
   remoteBv.quick.end({ id: 103, team: true, ok: true });
-  assert.equal(remoteBv._chaQuick, null, 'bv.quick.end clears _chaQuick cleanly');
+  assert.equal(remoteBv._cbQuick, null, 'bv.quick.end clears _cbQuick cleanly');
 
-  // 4) Disabled when Auto Battle is OFF, and `bv.quick.down()` clears `_chaQuick`
+  // 4) Disabled when Auto Battle is OFF, and `bv.quick.down()` clears `_cbQuick`
   coopH.cfg.autoBattle = false;
   remoteBv.quick.open({ id: 104, kind: 'mash', secs: 3.0, n: 10, who: [0] });
-  assert.equal(coopApi.stepAutoQte(remoteBv._chaQuick.openedAt + 100), false, 'does not auto-tap QTE when autoBattle is OFF');
+  assert.equal(coopApi.stepAutoQte(remoteBv._cbQuick.openedAt + 100), false, 'does not auto-tap QTE when autoBattle is OFF');
   remoteBv.quick.down();
-  assert.equal(remoteBv._chaQuick, null, 'bv.quick.down clears _chaQuick');
+  assert.equal(remoteBv._cbQuick, null, 'bv.quick.down clears _cbQuick');
   coopDoc.querySelector = origDocQuery;
   remoteBv.quick = null;
   remoteB.rule = {};
@@ -1859,10 +1859,10 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
     { type: 'played', s: 0, uid: 901, snap: { turn: 30 } },
     { type: 'wave', walk: true, last: true, snap: { turn: 30 } },
   ];
-  remoteBv._chaHitsTurn = 0;
-  remoteBv._chaKeyed = false;
-  remoteBv._chaWaveLast = false;
-  remoteBv._chaLastBeatTurn = 30;
+  remoteBv._cbHitsTurn = 0;
+  remoteBv._cbKeyed = false;
+  remoteBv._cbWaveLast = false;
+  remoteBv._cbLastBeatTurn = 30;
   let feedSpliced = 0;
   const mockLiveObj = {
     on: true,
@@ -1873,18 +1873,18 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   };
   remoteBv.live = mockLiveObj;
   CoopBattleViewProto.prototype.render.call(remoteBv);
-  assert.equal(mockLiveObj._chaFeedHooked, true, 'hooks bv.live.feed() for real-time Co-op event tracking');
+  assert.equal(mockLiveObj._cbFeedHooked, true, 'hooks bv.live.feed() for real-time Co-op event tracking');
   mockLiveObj.feed();
   assert.equal(feedSpliced, 3, 'live.feed still executes original feed splice');
-  assert.equal(remoteBv._chaHitsTurn, 1, 'tracks played attack hits through bv.live.feed() bypassing bv.show()');
-  assert.equal(remoteBv._chaPlaysTurn, 1, 'tracks authoritative _chaPlaysTurn on played events through bv.live.feed()');
-  assert.equal(remoteBv._chaKeyed, true, 'tracks keyboard first-attack flag through bv.live.feed()');
-  assert.equal(remoteBv._chaWaveLast, true, 'tracks last-wave arrival through bv.live.feed()');
+  assert.equal(remoteBv._cbHitsTurn, 1, 'tracks played attack hits through bv.live.feed() bypassing bv.show()');
+  assert.equal(remoteBv._cbPlaysTurn, 1, 'tracks authoritative _cbPlaysTurn on played events through bv.live.feed()');
+  assert.equal(remoteBv._cbKeyed, true, 'tracks keyboard first-attack flag through bv.live.feed()');
+  assert.equal(remoteBv._cbWaveLast, true, 'tracks last-wave arrival through bv.live.feed()');
 
   // Verify `adaptBattle` exposes authoritative `playedThisTurn` (works in real-time Co-op & after manual plays!)
   remoteB.base = { ...remoteB.base, turn: 30 };
   const adaptedAfterLivePlay = adaptBattle({ CARDS: coopCards, STATE: coopState }, remoteBv, remoteB, 0);
-  assert.equal(adaptedAfterLivePlay.playedThisTurn, 1, 'adaptBattle reflects server-confirmed _chaPlaysTurn even when autoPlaysThisTurn is 0');
+  assert.equal(adaptedAfterLivePlay.playedThisTurn, 1, 'adaptBattle reflects server-confirmed _cbPlaysTurn even when autoPlaysThisTurn is 0');
 
   // Same-batch `ev.foes` cast before `trackBattleEvent` so freshly spawned wave enemies sync immediately
   let castedFoes = 0;
@@ -1902,17 +1902,17 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   remoteB.enemies.length = 1;
   delete remoteB.cast;
 
-  // Same-turn `ready` (e.g. `dk_bite` exhaust / free-hand) does NOT wipe `_chaHitsTurn` / `_chaPlaysTurn`,
-  // whereas advancing-turn `ready` (`BH.beat()` turn 31) resets `_chaHitsTurn`, `_chaPlaysTurn` & `_chaKeyed`!
+  // Same-turn `ready` (e.g. `dk_bite` exhaust / free-hand) does NOT wipe `_cbHitsTurn` / `_cbPlaysTurn`,
+  // whereas advancing-turn `ready` (`BH.beat()` turn 31) resets `_cbHitsTurn`, `_cbPlaysTurn` & `_cbKeyed`!
   remoteB.log = [{ type: 'ready', snap: { turn: 30 } }];
   mockLiveObj.feed();
-  assert.equal(remoteBv._chaHitsTurn, 1, 'same-turn ready event does NOT falsely clear _chaHitsTurn');
-  assert.equal(remoteBv._chaPlaysTurn, 1, 'same-turn ready event does NOT falsely clear _chaPlaysTurn');
+  assert.equal(remoteBv._cbHitsTurn, 1, 'same-turn ready event does NOT falsely clear _cbHitsTurn');
+  assert.equal(remoteBv._cbPlaysTurn, 1, 'same-turn ready event does NOT falsely clear _cbPlaysTurn');
   remoteB.log = [{ type: 'ready', snap: { turn: 31 } }];
   mockLiveObj.feed();
-  assert.equal(remoteBv._chaHitsTurn, 0, 'real-time beat ready (turn 31) resets _chaHitsTurn');
-  assert.equal(remoteBv._chaPlaysTurn, 0, 'real-time beat ready (turn 31) resets _chaPlaysTurn');
-  assert.equal(remoteBv._chaKeyed, false, 'non-ops real-time beat ready resets _chaKeyed');
+  assert.equal(remoteBv._cbHitsTurn, 0, 'real-time beat ready (turn 31) resets _cbHitsTurn');
+  assert.equal(remoteBv._cbPlaysTurn, 0, 'real-time beat ready (turn 31) resets _cbPlaysTurn');
+  assert.equal(remoteBv._cbKeyed, false, 'non-ops real-time beat ready resets _cbKeyed');
   remoteBv.live = true;
   remoteB.log = [];
   remoteB.rule = {};
@@ -1957,7 +1957,7 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   remoteBv.run.ch = 4;
   remoteBv.me = 0;
   remoteBv.ended = false;
-  remoteBv._chaLastAtk = null;
+  remoteBv._cbLastAtk = null;
   remoteB.enemies = [
     { i: 0, id: 'leader', def: { boss: true }, alive: true, hp: 315 },
     { i: 1, id: 'reviewer', def: { boss: true }, alive: true, hp: 224 },
@@ -1986,10 +1986,10 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   assert.equal(adaptedCh4.canPlay(adaptedCh4.hand[1]), false, 'V17 allowEndedProbe respects Ch4 dirty_verify lock on attacks');
   assert.equal(adaptedCh4.canPlay(adaptedCh4.hand[2]), true, 'V17 allowEndedProbe still allows playing dirty_verify junk');
 
-  // 2) Leader `bp` + `cancel` tracking in Co-op: teammate seat 1 `bp` leaves seat 0 active; seat 0 `bp` + `cancel` trips seat 0, increments `_chaPlaysTurn`, and does NOT overwrite `lastAtk`!
+  // 2) Leader `bp` + `cancel` tracking in Co-op: teammate seat 1 `bp` leaves seat 0 active; seat 0 `bp` + `cancel` trips seat 0, increments `_cbPlaysTurn`, and does NOT overwrite `lastAtk`!
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'bp', i: 0, s: 1, snap: { turn: 33 } });
-  remoteBv._chaPlaysTurn = 1;
-  remoteBv._chaPlaysTurnAt = 33;
+  remoteBv._cbPlaysTurn = 1;
+  remoteBv._cbPlaysTurnAt = 33;
   remoteB.base = {
     ...remoteB.base,
     energy: 3,
@@ -2008,13 +2008,13 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'bp', i: 0, s: 0, snap: { turn: 33 } });
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'cancel', uid: 955, s: 0, snap: { turn: 33 } });
   assert.equal(remoteB.enemies[0].hitBp[0], true, 'V17 Co-op tracks seat 0 leader hitBp on bp event');
-  assert.equal(remoteBv._chaPlaysTurn, 2, 'V17 Co-op cancel event increments _chaPlaysTurn');
-  assert.equal(remoteBv._chaLastAtk, null, 'cancelled attack does NOT pollute _chaLastAtk');
+  assert.equal(remoteBv._cbPlaysTurn, 2, 'V17 Co-op cancel event increments _cbPlaysTurn');
+  assert.equal(remoteBv._cbLastAtk, null, 'cancelled attack does NOT pollute _cbLastAtk');
 
-  // 3) `play` + `played` sets `_chaLastAtk` and `reviewer.last[0]`; `reject` increments `reviewer.no[0]`; `revive` sets `preload.back = true`!
+  // 3) `play` + `played` sets `_cbLastAtk` and `reviewer.last[0]`; `reject` increments `reviewer.no[0]`; `revive` sets `preload.back = true`!
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'play', uid: 956, id: 'ad_shell', kind: 'attack', s: 0, view: { up: false, temp: false }, snap: { turn: 33 } });
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'played', uid: 956, s: 0, snap: { turn: 33 } });
-  assert.deepEqual(remoteBv._chaLastAtk, { id: 'ad_shell', up: false }, 'V17 Co-op commits _chaLastAtk on resolved non-temp attack');
+  assert.deepEqual(remoteBv._cbLastAtk, { id: 'ad_shell', up: false }, 'V17 Co-op commits _cbLastAtk on resolved non-temp attack');
   assert.equal(remoteB.enemies[1].last[0], 'attack', 'V17 Co-op commits reviewer.last[0] = attack on resolved play');
   remoteB.base = {
     ...remoteB.base,
@@ -2074,7 +2074,7 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   coopCards.nt_release = { id: 'nt_release', ch: 4, type: 'attack', target: 'enemy', cost: 4, late: true, rarity: 'legendary', school: 'nat', kw: [], n: { dmg: 40 } };
   coopCards.rv_patch = { id: 'rv_patch', ch: 4, type: 'skill', target: 'self', cost: 1, rarity: 'uncommon', school: 'rev', pick: true, kw: [], n: {} };
   remoteBv.run.relics = ['usb'];
-  remoteBv._chaUsbUsed = false;
+  remoteBv._cbUsbUsed = false;
   remoteB.base = {
     ...remoteB.base,
     turn: 36,
@@ -2090,11 +2090,11 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'played', uid: 971, s: 0, snap: { turn: 36 } });
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'play', uid: 972, id: 'ad_flash', kind: 'attack', s: 0, view: { cost: 0, up: false, temp: false }, snap: { turn: 36 } });
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'played', uid: 972, s: 0, snap: { turn: 36 } });
-  assert.equal(remoteBv._chaUsbUsed, false, 'playing rv_patch-freed 0-cost ad_flash does NOT falsely mark Co-op usb as spent');
+  assert.equal(remoteBv._cbUsbUsed, false, 'playing rv_patch-freed 0-cost ad_flash does NOT falsely mark Co-op usb as spent');
 
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'play', uid: 973, id: 'ad_flash', kind: 'attack', s: 0, view: { cost: 0, up: false, temp: true }, snap: { turn: 36 } });
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'played', uid: 973, s: 0, snap: { turn: 36 } });
-  assert.equal(remoteBv._chaUsbUsed, false, 'playing temp free ad_flash (ad_sideload/rv_replay) does NOT falsely mark Co-op usb as spent');
+  assert.equal(remoteBv._cbUsbUsed, false, 'playing temp free ad_flash (ad_sideload/rv_replay) does NOT falsely mark Co-op usb as spent');
 
   // V17 fullscreen `#settings` / `#ad4` overlay pauses Auto Battle & Play Advisor
   remoteB.base = { ...remoteB.base, hand: [{ uid: 974, id: 'ad_shell', cost: 1, playable: true }] };

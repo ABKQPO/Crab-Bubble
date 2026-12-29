@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 
-import { attachCrabHookBridge } from '../src/runtime/bridge.js';
+import { attachCrabBubbleBridge } from '../src/runtime/bridge.js';
 
 export async function run() {
-// 3. Functional unit test of modular attachCrabHookBridge
+// 3. Functional unit test of modular attachCrabBubbleBridge
 console.log('\n=== 3. Functional Bridge Hooks & Auto-Resume Verification ===');
 {
   const storage = new Map();
@@ -268,7 +268,7 @@ console.log('\n=== 3. Functional Bridge Hooks & Auto-Resume Verification ===');
   mockSymbols.describeCard = card => ({ ...nativeCard, up: card.up });
   mockSymbols.renderFace = card => card;
   RELIC_TEXT4.r4_keycap[1] = 'Live relic description';
-  attachCrabHookBridge(mockH, mockSymbols, env);
+  attachCrabBubbleBridge(mockH, mockSymbols, env);
   assert.ok(boundApi, 'bridge bound cleanly');
   assert.equal(boundApi.getLocaleTranslator()('test'), 'native:test');
   const labels = boundApi.getGameText();
@@ -629,7 +629,7 @@ console.log('\n=== 3. Functional Bridge Hooks & Auto-Resume Verification ===');
     const v17Meta = { seen: [], achieved: [], wins: 0 };
     const v17AchAll = { react: ['a', 'b'], ch2: ['c', 'd'], ch3: ['e', 'f'], ops: ['g', 'h'], ch4: ['i', 'j'] };
     let v17Api = null;
-    attachCrabHookBridge(
+    attachCrabBubbleBridge(
       { _noAutoLoop: true, cfg: { speedMult: 2.25 }, _bind(api) { v17Api = api; } },
       { SPEEDS: v17Speeds, META: v17Meta, ACH_ALL: v17AchAll, STATE: {}, saveMeta: () => {} },
       env

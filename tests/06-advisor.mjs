@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 
-import { attachCrabHookBridge } from '../src/runtime/bridge.js';
+import { attachCrabBubbleBridge } from '../src/runtime/bridge.js';
 import { scanActiveChoices as scanGameChoices, syncBenchDoneSlots } from '../src/ui/advisorHud.js';
 
 // The modal and game tables must agree, independent of the panel locale.
@@ -129,7 +129,7 @@ console.log('\n=== 6. AGI (Pick, Upgrade, Remove & Copy Recommendations) ===');
     cfg: { godMode: false, noJunk: false, infLight: false, agi: true },
     _bind(api) { advApi = api; },
   };
-  attachCrabHookBridge(advH, { CARDS: advCards, RELICS: advRelics, STATE: advState, SPEEDS: [1, 1.8] }, {
+  attachCrabBubbleBridge(advH, { CARDS: advCards, RELICS: advRelics, STATE: advState, SPEEDS: [1, 1.8] }, {
     doc: { querySelectorAll: () => [] },
     storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
     loc: { reload: () => {} },

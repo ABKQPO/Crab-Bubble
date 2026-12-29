@@ -48,7 +48,7 @@ async function testMobileIframeForwarding(name, code) {
   await vm.runInNewContext(code, ctx);
   for (let i = 0; i < 20 && !forwarded; i++) await new Promise(resolve => setTimeout(resolve, 10));
   assert.ok(typeof forwarded === 'string' && forwarded.length > 1000, `${name} forwards full entry into ?in iframe`);
-  assert.ok(forwarded.startsWith('(function __CHA_ENTRY__'), `${name} forwarded payload keeps __CHA_ENTRY__ wrapper`);
+  assert.ok(forwarded.startsWith('(function __CRAB_BUBBLE_ENTRY__'), `${name} forwarded payload keeps __CRAB_BUBBLE_ENTRY__ wrapper`);
   new vm.Script(forwarded, { filename: `${name}-forwarded` });
   console.log(`  [PASS] mobile ?in iframe forwarding verified: ${name} (${forwarded.length} chars)`);
 }
@@ -58,17 +58,28 @@ export async function run() {
 // 1. Validate all 4 build artifacts
 console.log('=== 1. Build Artifacts & Syntax Verification ===');
 const pkg = JSON.parse(fs.readFileSync('./package.json', 'utf8'));
-const readable = fs.readFileSync(path.join(distDir, 'CrabHook-Adventure.js'), 'utf8');
-const minified = fs.readFileSync(path.join(distDir, 'CrabHook-Adventure.min.js'), 'utf8');
-const userscript = fs.readFileSync(path.join(distDir, 'CrabHook-Adventure.user.js'), 'utf8');
-const bookmarklet = fs.readFileSync(path.join(distDir, 'CrabHook-Adventure.bookmarklet.txt'), 'utf8').trim();
+const readable = fs.readFileSync(path.join(distDir, 'Crab-Bubble.js'), 'utf8');
+const minified = fs.readFileSync(path.join(distDir, 'Crab-Bubble.min.js'), 'utf8');
+const userscript = fs.readFileSync(path.join(distDir, 'Crab-Bubble.user.js'), 'utf8');
+const bookmarklet = fs.readFileSync(path.join(distDir, 'Crab-Bubble.bookmarklet.txt'), 'utf8').trim();
 
-testSyntax('CrabHook-Adventure.js', readable);
-testSyntax('CrabHook-Adventure.min.js', minified);
-testSyntax('CrabHook-Adventure.user.js', userscript);
-await testMobileIframeForwarding('CrabHook-Adventure.js', readable);
-await testMobileIframeForwarding('CrabHook-Adventure.min.js', minified);
+testSyntax('Crab-Bubble.js', readable);
+testSyntax('Crab-Bubble.min.js', minified);
+testSyntax('Crab-Bubble.user.js', userscript);
+await testMobileIframeForwarding('Crab-Bubble.js', readable);
+await testMobileIframeForwarding('Crab-Bubble.min.js', minified);
 
+assert.equal(pkg.displayName, 'Crab-Bubble');
+assert.equal(pkg.name, pkg.displayName.toLowerCase());
+assert.equal(pkg.homepage, 'https://github.com/ABKQPO/Crab-Bubble');
+const metadata = new Map(Array.from(userscript.matchAll(/^\/\/ @(\S+) +(.+)$/gm), m => [m[1], m[2]]));
+for (const field of ['name', 'name:en', 'name:zh-CN', 'name:zh-TW', 'name:zh-HK']) {
+  assert.equal(metadata.get(field), pkg.displayName, 'userscript @' + field);
+}
+for (const field of ['namespace', 'homepageURL']) assert.equal(metadata.get(field), pkg.homepage);
+for (const field of ['downloadURL', 'updateURL']) {
+  assert.equal(metadata.get(field), `${pkg.homepage}/releases/latest/download/${pkg.displayName}.user.js`);
+}
 assert.ok(userscript.includes('@match        https://cubk.cn/rust-adventure/*'), 'userscript @match');
 assert.ok(userscript.includes('@run-at       document-start'), 'userscript @run-at document-start');
 assert.ok(userscript.includes(`@version      ${pkg.version}`), 'userscript @version matches package.json');
@@ -76,7 +87,7 @@ assert.ok(readable.includes(`version: "${pkg.version}"`), 'readable bundle injec
 assert.ok(minified.includes(`version:"${pkg.version}"`), 'minified bundle injects package.json version');
 const overlayHtml = renderOverlayHtml('', pkg.version);
 assert.ok(
-  overlayHtml.includes(`钓蟹大冒险 · 冒险助手 v${pkg.version}`),
+  overlayHtml.includes(`id="tt">Crab-Bubble v${pkg.version}</span>`),
   'overlay template header displays version'
 );
 assert.ok(overlayHtml.includes('id="boss-sel"'), 'overlay contains the live boss picker');
@@ -111,7 +122,7 @@ assert.ok(
   'overlay skips background-tab refresh ticks and refreshes on visibilitychange'
 );
 assert.ok(
-  overlayHtml.includes(`id="wm" title="CrabHook Adventure v${pkg.version}"`),
+  overlayHtml.includes(`id="wm" title="Crab-Bubble v${pkg.version}"`),
   'watermark renders version tag from package.json'
 );
 assert.ok(bookmarklet.startsWith('javascript:void('), 'bookmarklet prefix');

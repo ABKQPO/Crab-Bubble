@@ -5,7 +5,7 @@ import { installHooks } from './hooks.js';
 import { createAutoBattle } from './autoBattle/index.js';
 import { createActions } from './actions.js';
 
-export function attachCrabHookBridge(H, S, env = {}) {
+export function attachCrabBubbleBridge(H, S, env = {}) {
   if (!H || !S) return;
   const { applySpeed, syncDarkMode } = installHooks(H, S);
   const { stepAutoBattle, stepAutoQte, getBattleHint } = createAutoBattle(H, S, env);

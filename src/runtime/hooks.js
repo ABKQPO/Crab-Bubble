@@ -15,25 +15,25 @@ export const trackBattleEvent = (bv, ev, CARDS = null) => {
   const isLiveBeatReady = Boolean(
     ev.type === 'ready' &&
       (bv.b?.rule?.live || bv.b?.rule?.dash) &&
-      snapTurn > (bv._chaLastBeatTurn ?? 0)
+      snapTurn > (bv._cbLastBeatTurn ?? 0)
   );
   if ((ev.type === 'turn' || isLiveBeatReady) && Array.isArray(foes)) {
     // V12/V15 `BH.beat()` -> `BH.round()` resets `flags.hits = flags.again = 0` on every turn/beat
     // (including realtime `dash`/`rush`/`live` `ready` beats), and resets `flags.usb = flags.keyed = false`
     // on non-ops live/dash beats!
-    bv._chaLastBeatTurn = snapTurn;
-    bv._chaHitsTurn = 0;
-    bv._chaPlaysTurn = 0;
-    bv._chaPlaysTurnAt = snapTurn;
-    bv._chaOrderAgainTurn = null;
-    bv._chaPendingOrderUid = null;
-    bv._chaPendingPlayUid = null;
-    bv._chaPendingPlayKind = null;
-    bv._chaPendingLastAtk = null;
-    bv._chaPatchedUids = null;
+    bv._cbLastBeatTurn = snapTurn;
+    bv._cbHitsTurn = 0;
+    bv._cbPlaysTurn = 0;
+    bv._cbPlaysTurnAt = snapTurn;
+    bv._cbOrderAgainTurn = null;
+    bv._cbPendingOrderUid = null;
+    bv._cbPendingPlayUid = null;
+    bv._cbPendingPlayKind = null;
+    bv._cbPendingLastAtk = null;
+    bv._cbPatchedUids = null;
     if ((bv.b?.rule?.live || bv.b?.rule?.dash) && !bv.run?.ops) {
-      bv._chaKeyed = false;
-      bv._chaUsbUsed = false;
+      bv._cbKeyed = false;
+      bv._cbUsbUsed = false;
     }
     for (const foe of foes) {
       if (!foe) continue;
@@ -69,28 +69,28 @@ export const trackBattleEvent = (bv, ev, CARDS = null) => {
   } else if (ev.type === 'landing' && foes?.[ev.i]) {
     foes[ev.i].landed = true;
   } else if (ev.type === 'front') {
-    bv._chaFront = ev.key || null;
+    bv._cbFront = ev.key || null;
   } else if (ev.type === 'check') {
-    bv._chaFacts = (bv._chaFacts || 0) + 1;
-    if (isMe) bv._chaFakeCount = Math.max(0, (bv._chaFakeCount || 0) - 1);
+    bv._cbFacts = (bv._cbFacts || 0) + 1;
+    if (isMe) bv._cbFakeCount = Math.max(0, (bv._cbFakeCount || 0) - 1);
   } else if (ev.type === 'exhaust' && isMe) {
     // `lq_burn` / `toss(..., 'exhaust')` emits `exhaust` (unlike `panicSell` `sold`, which exhausts a non-junk card!)
     const prevHand = bv.b?.base?.hand;
     const exCard = Array.isArray(prevHand) ? prevHand.find(c => c && c.uid === ev.uid) : null;
     const exDef = exCard ? CARDS?.[exCard.id] : null;
-    if (exDef?.fake) bv._chaFakeCount = Math.max(0, (bv._chaFakeCount || 0) - 1);
-    else if (exDef?.type === 'junk') bv._chaJunkCount = Math.max(0, (bv._chaJunkCount || 0) - 1);
+    if (exDef?.fake) bv._cbFakeCount = Math.max(0, (bv._cbFakeCount || 0) - 1);
+    else if (exDef?.type === 'junk') bv._cbJunkCount = Math.max(0, (bv._cbJunkCount || 0) - 1);
   } else if (ev.type === 'ignored' && isMe) {
-    if (CARDS?.[ev.id]?.fake) bv._chaAdblockTurn = snapTurn;
+    if (CARDS?.[ev.id]?.fake) bv._cbAdblockTurn = snapTurn;
   } else if (ev.type === 'add' && isMe) {
     const aDef = CARDS?.[ev.id];
-    if (aDef?.fake) bv._chaFakeCount = (bv._chaFakeCount || 0) + 1;
-    else if (aDef?.type === 'junk') bv._chaJunkCount = (bv._chaJunkCount || 0) + 1;
+    if (aDef?.fake) bv._cbFakeCount = (bv._cbFakeCount || 0) + 1;
+    else if (aDef?.type === 'junk') bv._cbJunkCount = (bv._cbJunkCount || 0) + 1;
   } else if (ev.type === 'lever' && isMe) {
-    bv._chaLeveredTurn = snapTurn;
-    bv._chaWhitepaperUsed = true;
+    bv._cbLeveredTurn = snapTurn;
+    bv._cbWhitepaperUsed = true;
   } else if (ev.type === 'guard' && isMe) {
-    bv._chaGuarded = true;
+    bv._cbGuarded = true;
   } else if (ev.type === 'crack' && foes?.[ev.i]) {
     const foe = foes[ev.i];
     if (foe.id === 'wrapper' || foe.id === 'zb_wrapper') foe.naked = true;
@@ -121,28 +121,28 @@ export const trackBattleEvent = (bv, ev, CARDS = null) => {
     if (isMe) {
       const cDef = CARDS?.[ev.id];
       const playKind = ev.kind || cDef?.type || null;
-      bv._chaPendingPlayUid = ev.uid;
-      bv._chaPendingPlayKind = playKind;
-      bv._chaPendingLastAtk =
+      bv._cbPendingPlayUid = ev.uid;
+      bv._cbPendingPlayKind = playKind;
+      bv._cbPendingLastAtk =
         playKind === 'attack' && !ev.view?.temp ? { id: ev.id, up: Boolean(ev.view?.up) } : null;
-      if (playKind === 'attack') bv._chaPendingAtkUid = ev.uid;
-      if (ev.id === 'op_order') bv._chaPendingOrderUid = ev.uid;
-      if (ev.id === 'fc_seen') bv._chaSeenTurn = snapTurn;
-      if (cDef?.fake) bv._chaFakeCount = Math.max(0, (bv._chaFakeCount || 0) - 1);
+      if (playKind === 'attack') bv._cbPendingAtkUid = ev.uid;
+      if (ev.id === 'op_order') bv._cbPendingOrderUid = ev.uid;
+      if (ev.id === 'fc_seen') bv._cbSeenTurn = snapTurn;
+      if (cDef?.fake) bv._cbFakeCount = Math.max(0, (bv._cbFakeCount || 0) - 1);
       else if (cDef?.type === 'junk' && (cDef.kw?.includes('exhaust') || cDef.kw?.includes('move'))) {
-        bv._chaJunkCount = Math.max(0, (bv._chaJunkCount || 0) - 1);
+        bv._cbJunkCount = Math.max(0, (bv._cbJunkCount || 0) - 1);
       }
       if (ev.id === 'rv_patch' || ev.id === 'prod_rv_patch') {
         if (ev.pick != null) {
-          if (!bv._chaPatchedUids) bv._chaPatchedUids = new Set();
-          bv._chaPatchedUids.add(ev.pick);
+          if (!bv._cbPatchedUids) bv._cbPatchedUids = new Set();
+          bv._cbPatchedUids.add(ev.pick);
         }
       }
       if (cDef) {
         const baseC = ev.view?.up && cDef.up?.cost != null ? cDef.up.cost : cDef.cost;
-        const isFreeByCh4 = Boolean(ev.view?.temp || bv._chaPatchedUids?.has(ev.uid));
+        const isFreeByCh4 = Boolean(ev.view?.temp || bv._cbPatchedUids?.has(ev.uid));
         if (!cDef.late && !isFreeByCh4 && typeof baseC === 'number' && baseC >= 2 && ev.view?.cost === 0) {
-          bv._chaPendingUsbUid = ev.uid;
+          bv._cbPendingUsbUid = ev.uid;
         }
       }
     }
@@ -155,64 +155,64 @@ export const trackBattleEvent = (bv, ev, CARDS = null) => {
     }
   } else if ((ev.type === 'cancel' || ev.type === 'busy') && isMe) {
     // Leader `bp` cancel & Hard Mode `free` busy drop increment `playedThisTurn` and return early without `played`.
-    if (bv._chaPlaysTurnAt !== snapTurn) {
-      bv._chaPlaysTurn = 0;
-      bv._chaPlaysTurnAt = snapTurn;
+    if (bv._cbPlaysTurnAt !== snapTurn) {
+      bv._cbPlaysTurn = 0;
+      bv._cbPlaysTurnAt = snapTurn;
     }
-    bv._chaPlaysTurn = (bv._chaPlaysTurn || 0) + 1;
-    if (ev.uid == null || ev.uid === bv._chaPendingPlayUid) {
-      bv._chaPendingPlayUid = null;
-      bv._chaPendingPlayKind = null;
-      bv._chaPendingLastAtk = null;
+    bv._cbPlaysTurn = (bv._cbPlaysTurn || 0) + 1;
+    if (ev.uid == null || ev.uid === bv._cbPendingPlayUid) {
+      bv._cbPendingPlayUid = null;
+      bv._cbPendingPlayKind = null;
+      bv._cbPendingLastAtk = null;
     }
-    if (ev.uid == null || ev.uid === bv._chaPendingAtkUid) bv._chaPendingAtkUid = null;
-    if (ev.uid == null || ev.uid === bv._chaPendingOrderUid) bv._chaPendingOrderUid = null;
-    if (ev.uid == null || ev.uid === bv._chaPendingUsbUid) bv._chaPendingUsbUid = null;
+    if (ev.uid == null || ev.uid === bv._cbPendingAtkUid) bv._cbPendingAtkUid = null;
+    if (ev.uid == null || ev.uid === bv._cbPendingOrderUid) bv._cbPendingOrderUid = null;
+    if (ev.uid == null || ev.uid === bv._cbPendingUsbUid) bv._cbPendingUsbUid = null;
   } else if (ev.type === 'die') {
-    if (bv._chaPendingOrderUid != null) {
-      bv._chaOrderAgainTurn = snapTurn;
+    if (bv._cbPendingOrderUid != null) {
+      bv._cbOrderAgainTurn = snapTurn;
     }
   } else if (ev.type === 'played' && isMe) {
-    if (bv._chaPlaysTurnAt !== snapTurn) {
-      bv._chaPlaysTurn = 0;
-      bv._chaPlaysTurnAt = snapTurn;
+    if (bv._cbPlaysTurnAt !== snapTurn) {
+      bv._cbPlaysTurn = 0;
+      bv._cbPlaysTurnAt = snapTurn;
     }
-    bv._chaPlaysTurn = (bv._chaPlaysTurn || 0) + 1;
-    if (ev.uid == null || ev.uid === bv._chaPendingPlayUid) {
-      if (bv._chaPendingLastAtk) bv._chaLastAtk = bv._chaPendingLastAtk;
-      if (bv._chaPendingPlayKind && Array.isArray(foes)) {
+    bv._cbPlaysTurn = (bv._cbPlaysTurn || 0) + 1;
+    if (ev.uid == null || ev.uid === bv._cbPendingPlayUid) {
+      if (bv._cbPendingLastAtk) bv._cbLastAtk = bv._cbPendingLastAtk;
+      if (bv._cbPendingPlayKind && Array.isArray(foes)) {
         for (const foe of foes) {
           if (foe?.id === 'reviewer' && foe.alive) {
             if (!foe.last || typeof foe.last !== 'object') foe.last = {};
-            foe.last[seat] = bv._chaPendingPlayKind;
+            foe.last[seat] = bv._cbPendingPlayKind;
           }
         }
       }
-      bv._chaPendingPlayUid = null;
-      bv._chaPendingPlayKind = null;
-      bv._chaPendingLastAtk = null;
+      bv._cbPendingPlayUid = null;
+      bv._cbPendingPlayKind = null;
+      bv._cbPendingLastAtk = null;
     }
-    if (ev.uid != null && ev.uid === bv._chaPendingAtkUid) {
-      bv._chaKeyed = true;
-      bv._chaHitsTurn = (bv._chaHitsTurn || 0) + 1;
-      bv._chaPendingAtkUid = null;
+    if (ev.uid != null && ev.uid === bv._cbPendingAtkUid) {
+      bv._cbKeyed = true;
+      bv._cbHitsTurn = (bv._cbHitsTurn || 0) + 1;
+      bv._cbPendingAtkUid = null;
     }
-    if (ev.uid != null && ev.uid === bv._chaPendingOrderUid) {
-      bv._chaPendingOrderUid = null;
+    if (ev.uid != null && ev.uid === bv._cbPendingOrderUid) {
+      bv._cbPendingOrderUid = null;
     }
-    if (ev.uid != null && ev.uid === bv._chaPendingUsbUid) {
-      bv._chaUsbUsed = true;
-      bv._chaPendingUsbUid = null;
+    if (ev.uid != null && ev.uid === bv._cbPendingUsbUid) {
+      bv._cbUsbUsed = true;
+      bv._cbPendingUsbUid = null;
     }
   } else if ((ev.type === 'tab' || ev.type === 'gen') && isMe) {
-    bv._chaTabbedTurn = snapTurn;
+    bv._cbTabbedTurn = snapTurn;
   } else if (ev.type === 'halt' && isMe) {
-    bv._chaHaltedTurn = snapTurn;
+    bv._cbHaltedTurn = snapTurn;
   } else if (ev.type === 'quick') {
     if (Array.isArray(ev.who) && ev.who.includes(bv.me) && !bv.down) {
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const secs = Number(ev.secs) || 1.7;
-      bv._chaQuick = {
+      bv._cbQuick = {
         id: ev.id,
         kind: ev.kind,
         secs,
@@ -224,24 +224,24 @@ export const trackBattleEvent = (bv, ev, CARDS = null) => {
       };
     }
   } else if (ev.type === 'quickEnd') {
-    if ((ev.team || ev.s === bv.me) && bv._chaQuick?.id === ev.id) {
-      bv._chaQuick = null;
+    if ((ev.team || ev.s === bv.me) && bv._cbQuick?.id === ev.id) {
+      bv._cbQuick = null;
     }
   } else if (ev.type === 'down' && isMe) {
-    bv._chaQuick = null;
+    bv._cbQuick = null;
   } else if (ev.type === 'wave' && ev.walk && ev.last) {
-    bv._chaWaveLast = true;
+    bv._cbWaveLast = true;
   } else if (ev.type === 'rescue') {
-    bv._chaRescued = true;
+    bv._cbRescued = true;
   } else if (ev.type === 'phase2') {
-    bv._chaWaveLast = false;
+    bv._cbWaveLast = false;
   }
 };
 
 export const ensureLiveFeedHooked = (bv, CARDS = null) => {
   const live = bv?.live;
-  if (!bv?.b?.far || !live || typeof live.feed !== 'function' || live._chaFeedHooked) return;
-  live._chaFeedHooked = true;
+  if (!bv?.b?.far || !live || typeof live.feed !== 'function' || live._cbFeedHooked) return;
+  live._cbFeedHooked = true;
   const origFeed = live.feed;
   live.feed = function (...args) {
     const log = bv.b?.log;
@@ -250,9 +250,9 @@ export const ensureLiveFeedHooked = (bv, CARDS = null) => {
         if (ev?.foes && typeof bv.b.cast === 'function') {
           try { bv.b.cast(ev.foes); } catch {}
         }
-        if (ev && !ev._chaTracked) {
+        if (ev && !ev._cbTracked) {
           trackBattleEvent(bv, ev, CARDS);
-          try { ev._chaTracked = true; } catch {}
+          try { ev._cbTracked = true; } catch {}
         }
       }
     }
@@ -262,14 +262,14 @@ export const ensureLiveFeedHooked = (bv, CARDS = null) => {
 
 export const ensureQuickHooked = bv => {
   const q = bv?.quick;
-  if (!q || q._chaHooked || typeof q.open !== 'function') return;
-  q._chaHooked = true;
+  if (!q || q._cbHooked || typeof q.open !== 'function') return;
+  q._cbHooked = true;
   const origOpen = q.open;
   q.open = function (ev, ...rest) {
     if (ev && Array.isArray(ev.who) && ev.who.includes(bv.me) && !bv.down) {
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
       const secs = Number(ev.secs) || 1.7;
-      bv._chaQuick = {
+      bv._cbQuick = {
         id: ev.id,
         kind: ev.kind,
         secs,
@@ -285,8 +285,8 @@ export const ensureQuickHooked = bv => {
   if (typeof q.end === 'function') {
     const origEnd = q.end;
     q.end = function (ev, ...rest) {
-      if (ev && (ev.team || ev.s === bv.me) && bv._chaQuick?.id === ev.id) {
-        bv._chaQuick = null;
+      if (ev && (ev.team || ev.s === bv.me) && bv._cbQuick?.id === ev.id) {
+        bv._cbQuick = null;
       }
       return origEnd.call(this, ev, ...rest);
     };
@@ -294,14 +294,14 @@ export const ensureQuickHooked = bv => {
   if (typeof q.down === 'function') {
     const origDown = q.down;
     q.down = function (...rest) {
-      bv._chaQuick = null;
+      bv._cbQuick = null;
       return origDown.call(this, ...rest);
     };
   }
   if (typeof q.destroy === 'function') {
     const origDestroy = q.destroy;
     q.destroy = function (...rest) {
-      bv._chaQuick = null;
+      bv._cbQuick = null;
       return origDestroy.call(this, ...rest);
     };
   }
@@ -371,9 +371,9 @@ export function installHooks(H, S) {
           scene.background = rig.sky;
         }
       }
-      wv._chaBright = true;
+      wv._cbBright = true;
       wv.touch?.();
-    } else if (wv._chaBright) {
+    } else if (wv._cbBright) {
       if (rig.sun) rig.sun.intensity = 0;
       if (rig.hemi) rig.hemi.intensity = wv.slay ? 0.22 : 0.06;
       if (rig.lamp) rig.lamp.distance = wv.slay ? 7 : 3;
@@ -390,7 +390,7 @@ export function installHooks(H, S) {
         if (rig.sky?.setHex) rig.sky.setHex(0x030405);
         if (rig.sky) scene.background = rig.sky;
       }
-      wv._chaBright = false;
+      wv._cbBright = false;
       wv.touch?.();
     }
   };
@@ -587,13 +587,13 @@ export function installHooks(H, S) {
   const ensureSubShowHooked = bv => {
     if (!bv?.b?.far) return;
     const proto = Object.getPrototypeOf(bv);
-    if (!proto || proto === BattleView?.prototype || proto._chaShowHooked || typeof proto.show !== 'function') return;
+    if (!proto || proto === BattleView?.prototype || proto._cbShowHooked || typeof proto.show !== 'function') return;
     const origSubShow = proto.show;
-    proto._chaShowHooked = true;
+    proto._cbShowHooked = true;
     proto.show = function (ev, ...rest) {
-      if (ev && !ev._chaTracked) {
+      if (ev && !ev._cbTracked) {
         trackBattleEvent(this, ev, CARDS);
-        try { ev._chaTracked = true; } catch {}
+        try { ev._cbTracked = true; } catch {}
       }
       return origSubShow.call(this, ev, ...rest);
     };
@@ -626,7 +626,7 @@ export function installHooks(H, S) {
       if (ev?.type === 'ad' && this.b?.ch4 && !this.b.far && shouldBlockAds()) {
         return Promise.resolve();
       }
-      if (ev && !ev._chaTracked) {
+      if (ev && !ev._cbTracked) {
         trackBattleEvent(this, ev, CARDS);
       }
       return origShow.call(this, ev, ...rest);
@@ -707,7 +707,7 @@ export function installHooks(H, S) {
       const origMount = wvp.mount;
       wvp.mount = async function (...args) {
         const res = await origMount.apply(this, args);
-        this._chaBright = false;
+        this._cbBright = false;
         if (ensureFullLight(this.run, this.w)) hud?.();
         if (isCheatEnabled(H, S, 'noDarkness') && this.dark) applyWorldDarkVisuals(this);
         return res;
@@ -719,7 +719,7 @@ export function installHooks(H, S) {
         if (ensureFullLight(this.run, this.w)) hud?.();
         const res = origTorchTick.call(this, e, t);
         if (isCheatEnabled(H, S, 'noDarkness')) {
-          if (!this._chaBright) applyWorldDarkVisuals(this);
+          if (!this._cbBright) applyWorldDarkVisuals(this);
           const rig = getWorldRig?.();
           if (rig) {
             if (rig.torch) rig.torch.intensity = 0;
@@ -732,7 +732,7 @@ export function installHooks(H, S) {
               rig.sky.setHex(WORLD_SKY?.[this.zone] ?? 0x3a4350);
             }
           }
-        } else if (this._chaBright) {
+        } else if (this._cbBright) {
           applyWorldDarkVisuals(this);
         }
         return res;

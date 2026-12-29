@@ -1,5 +1,5 @@
 import { msg } from '../lang/index.js';
-// Runtime actions exposed to the ImGui overlay: Combat, Deck, Relics, World/Run, Bosses, Meta, Saves.
+// Runtime actions exposed to the Crab-Bubble overlay: Combat, Deck, Relics, World/Run, Bosses, Meta, Saves.
 // All balance-affecting actions are blocked in Online Co-op mode (`isOnlineMode`).
 
 import { isJunkCard } from './cards/meta.js';

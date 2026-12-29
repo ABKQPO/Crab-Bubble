@@ -208,10 +208,10 @@ export function adaptBattle(S, bv, rawB, playsThisTurn = 0, { allowEndedProbe = 
   }
 
   const snapTurn = snap.turn || rawB.turn || 0;
-  const trackedPlaysThisTurn = bv?._chaPlaysTurnAt === snapTurn ? (bv._chaPlaysTurn || 0) : 0;
+  const trackedPlaysThisTurn = bv?._cbPlaysTurnAt === snapTurn ? (bv._cbPlaysTurn || 0) : 0;
   const effPlaysThisTurn = Math.max(playsThisTurn, trackedPlaysThisTurn);
   const has = relicId => relicSet.has(relicId);
-  const keyedFlag = Boolean(bv?._chaKeyed);
+  const keyedFlag = Boolean(bv?._cbKeyed);
   const usbUsedFromHand =
     has('usb') &&
     hand.some(c => {
@@ -220,26 +220,26 @@ export function adaptBattle(S, bv, rawB, playsThisTurn = 0, { allowEndedProbe = 
       const baseC = c.up && d.up?.cost != null ? d.up.cost : d.cost;
       return typeof baseC === 'number' && baseC >= 2 && typeof c.cost === 'number' && c.cost >= 2;
     });
-  const usbFlag = Boolean(bv?._chaUsbUsed || usbUsedFromHand);
-  const tabbedFlag = Boolean(bv?._chaTabbedTurn != null && bv._chaTabbedTurn === snapTurn);
-  const haltedThisTurn = Boolean(bv?._chaHaltedTurn != null && bv._chaHaltedTurn === snapTurn);
-  const waveLastFlag = Boolean(bv?._chaWaveLast);
-  const rescuedFlag = Boolean(bv?._chaRescued);
-  const hitsThisTurn = bv?._chaHitsTurn || 0;
-  const orderAgainThisTurn = Boolean(bv?._chaOrderAgainTurn != null && bv._chaOrderAgainTurn === snapTurn);
+  const usbFlag = Boolean(bv?._cbUsbUsed || usbUsedFromHand);
+  const tabbedFlag = Boolean(bv?._cbTabbedTurn != null && bv._cbTabbedTurn === snapTurn);
+  const haltedThisTurn = Boolean(bv?._cbHaltedTurn != null && bv._cbHaltedTurn === snapTurn);
+  const waveLastFlag = Boolean(bv?._cbWaveLast);
+  const rescuedFlag = Boolean(bv?._cbRescued);
+  const hitsThisTurn = bv?._cbHitsTurn || 0;
+  const orderAgainThisTurn = Boolean(bv?._cbOrderAgainTurn != null && bv._cbOrderAgainTurn === snapTurn);
   const ch3Mode = Boolean(snap.lev || (run.ch === 3 && !run.ops));
   const ch4Mode = Boolean(rawB.ch4 || run.ch === 4);
   const ch3Lever = snap.lev?.on || 0;
-  const ch3Front = bv?._chaFront || null;
-  const ch3Levered = Boolean(ch3Lever > 0 || (bv?._chaLeveredTurn != null && bv._chaLeveredTurn === snapTurn));
-  const ch3Facts = bv?._chaFacts || 0;
-  const ch3Guarded = Boolean(bv?._chaGuarded);
-  const ch3WhitepaperUsed = Boolean(bv?._chaWhitepaperUsed);
-  const ch3SeenThisTurn = Boolean(bv?._chaSeenTurn != null && bv._chaSeenTurn === snapTurn);
-  const ch3AdblockThisTurn = Boolean(bv?._chaAdblockTurn != null && bv._chaAdblockTurn === snapTurn);
+  const ch3Front = bv?._cbFront || null;
+  const ch3Levered = Boolean(ch3Lever > 0 || (bv?._cbLeveredTurn != null && bv._cbLeveredTurn === snapTurn));
+  const ch3Facts = bv?._cbFacts || 0;
+  const ch3Guarded = Boolean(bv?._cbGuarded);
+  const ch3WhitepaperUsed = Boolean(bv?._cbWhitepaperUsed);
+  const ch3SeenThisTurn = Boolean(bv?._cbSeenTurn != null && bv._cbSeenTurn === snapTurn);
+  const ch3AdblockThisTurn = Boolean(bv?._cbAdblockTurn != null && bv._cbAdblockTurn === snapTurn);
   const handFakeCount = hand.filter(c => CARDS?.[c.id]?.fake).length;
-  const trackedFakeCount = Math.max(handFakeCount, bv?._chaFakeCount || 0);
-  const trackedJunkCount = bv?._chaJunkCount || 0;
+  const trackedFakeCount = Math.max(handFakeCount, bv?._cbFakeCount || 0);
+  const trackedJunkCount = bv?._cbJunkCount || 0;
 
   const outgoing = dmg => {
     // Matches `CoopBattle.outgoing` -> `BattleEngine.outgoing`:
@@ -447,7 +447,7 @@ export function adaptBattle(S, bv, rawB, playsThisTurn = 0, { allowEndedProbe = 
     lever: ch3Lever,
     gen: Boolean(snap.tab?.gen || rawB.gen),
     last: lastCard,
-    lastAtk: bv?._chaLastAtk || null,
+    lastAtk: bv?._cbLastAtk || null,
     recent: Array.isArray(rawB.recent) ? rawB.recent : (Array.isArray(snap.recent) ? snap.recent : []),
     who: () => bv?.me ?? 0,
     alive: () => aliveList,

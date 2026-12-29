@@ -1,9 +1,11 @@
 {
-  "name": "crabhook-adventure",
+  "name": "crab-bubble",
+  "displayName": "Crab-Bubble",
+  "homepage": "https://github.com/ABKQPO/Crab-Bubble",
   "version": "1.8.0",
   "private": true,
   "type": "module",
-  "description": "ImGui trainer for Fishing Crab Adventure (https://cubk.cn/rust-adventure/)",
+  "description": "Multilingual trainer for Fishing Crab Adventure (https://cubk.cn/rust-adventure/)",
   "scripts": {
     "build": "node build.mjs",
     "test": "node --experimental-vm-modules test-trainer.mjs"

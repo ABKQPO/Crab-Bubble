@@ -1,5 +1,5 @@
 import { chapterLabel, saveChapters } from './language.js';
-import { msg, plural, hookLocale, msgAt } from '../lang/index.js';
+import { msg, plural, panelLocale, msgAt } from '../lang/index.js';
 
 export function onTitleScreen(doc = document) {
   const title = doc.getElementById('home') || doc.getElementById('ide');
@@ -34,7 +34,7 @@ export function mountSaves({ root, el, hack, enabled, api }) {
     copiesKey = 'crab-panel-copies-v1';
   const isObj = v => v !== null && typeof v === 'object' && !Array.isArray(v);
   const read = k => localStorage.getItem(k);
-  const dateText = at => (Number.isFinite(at) ? new Date(at).toLocaleString(hookLocale().replace('_', '-'), { hour12: false }) : msg('save.time_not_recorded'));
+  const dateText = at => (Number.isFinite(at) ? new Date(at).toLocaleString(panelLocale().replace('_', '-'), { hour12: false }) : msg('save.time_not_recorded'));
   const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
   const onTitle = (available = enabled()) => available && root.isConnected && onTitleScreen();
   const snapshot = keys => Object.fromEntries(Array.from(keys, k => [k, read(k)]));

@@ -40,7 +40,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@v5
         with:
-          name: CrabHook-Adventure
+          name: Crab-Bubble
           path: dist
       - name: Publish build outputs
         env:
@@ -53,5 +53,5 @@ jobs:
             gh release upload "$TAG" dist/* --clobber
           else
             gh release create "$TAG" dist/* --verify-tag --generate-notes \
-              --title "CrabHook Adventure $TAG"
+              --title "Crab-Bubble $TAG"
           fi

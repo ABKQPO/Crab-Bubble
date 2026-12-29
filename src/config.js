@@ -1,4 +1,25 @@
-export const CFG_KEY = 'crabhook-adv-cfg-v1';
+export const CFG_KEY = 'crab-bubble-cfg-v1';
+export const LOCALE_KEY = 'crab-bubble-locale';
+
+// Copy old preferences only when the new key is missing. Leave the original install intact.
+const legacyKeys = new Map([
+  [CFG_KEY, 'crabhook-adv-cfg-v1'],
+  [LOCALE_KEY, 'crab-hook-locale'],
+]);
+
+export function readPreference(key) {
+  try {
+    const value = localStorage.getItem(key);
+    if (value !== null || !legacyKeys.has(key)) return value;
+    const previous = localStorage.getItem(legacyKeys.get(key));
+    if (previous !== null) writePreference(key, previous);
+    return previous;
+  } catch { return null; }
+}
+
+export function writePreference(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* session only */ }
+}
 
 export const PROTECT_KEYS = new Set([
   'crab-save',
@@ -64,7 +85,7 @@ export const DEFAULT_CFG = {
 export function loadCfg() {
   const out = { ...DEFAULT_CFG };
   try {
-    const saved = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
+    const saved = JSON.parse(readPreference(CFG_KEY) || '{}');
     if (saved && typeof saved === 'object') {
       // Keep the preference from the earlier shake-only control.
       if (typeof saved.noAds !== 'boolean' && typeof saved.noShake === 'boolean') {

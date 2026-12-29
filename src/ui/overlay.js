@@ -24,7 +24,6 @@ const schools = {
 export function mountOverlay({ hack, cfg, saveCfg, getApi, styleCss, version = '' }) {
   let isMobile = detectMobile();
   let isMac = !isMobile && detectMac();
-  const verTag = version ? ` v${version}` : '';
 
   const isToggleKey = e => {
     if (e.repeat) return false;
@@ -32,11 +31,11 @@ export function mountOverlay({ hack, cfg, saveCfg, getApi, styleCss, version = '
     return isMac && e.code === 'ShiftRight' && !/INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || '');
   };
 
-  const oldRoot = document.getElementById('crabhook-adv-root');
+  const oldRoot = document.getElementById('crab-bubble-root');
   if (oldRoot) oldRoot.remove();
 
   const host = document.createElement('div');
-  host.id = 'crabhook-adv-root';
+  host.id = 'crab-bubble-root';
   host.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483647';
   document.body.appendChild(host);
   const shadow = host.attachShadow({ mode: 'open' });
@@ -47,7 +46,6 @@ export function mountOverlay({ hack, cfg, saveCfg, getApi, styleCss, version = '
 
   const menuWin = $s('#win');
   const mobBtn = $s('#mob-btn');
-  const titleEl = $s('#tt');
   const cardSelEl = $s('#card-sel');
   const relicSelEl = $s('#relic-sel');
   const advisorHud = createAdvisorHud({
@@ -61,7 +59,6 @@ export function mountOverlay({ hack, cfg, saveCfg, getApi, styleCss, version = '
     isMobile = detectMobile();
     isMac = !isMobile && detectMac();
     menuWin.classList.toggle('mobile', isMobile);
-    titleEl.textContent = msg('ui.crab_fishing_adventure_assistant') + verTag;
   };
   applyPlatformLayout();
   window.addEventListener('resize', applyPlatformLayout);

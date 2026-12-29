@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { patchGameCode } from '../src/loader/patcher.js';
-import { DEFAULT_CFG, loadCfg, saveCfg, PROTECT_KEYS } from '../src/config.js';
+import { CFG_KEY, LOCALE_KEY, DEFAULT_CFG, loadCfg, saveCfg, PROTECT_KEYS, readPreference, writePreference } from '../src/config.js';
 import { installHooks } from '../src/runtime/hooks.js';
 import { renderOverlayHtml } from '../src/ui/template.js';
 import { beginResize, panelSize } from '../src/ui/gestures.js';
@@ -11,25 +11,33 @@ import { msgAt } from '../src/lang/index.js';
 
 function testSettings() {
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
-  let data = '{}';
+  const data = new Map();
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
     value: {
-      getItem: () => data,
-      setItem: (_, value) => {
-        data = value;
-      },
+      getItem: key => data.get(key) ?? null,
+      setItem: (key, value) => data.set(key, value),
     },
   });
   try {
+    assert.equal(CFG_KEY, 'crab-bubble-cfg-v1');
+    assert.equal(LOCALE_KEY, 'crab-bubble-locale');
     assert.equal(loadCfg().noAds, false);
     assert.equal(loadCfg().menuWidth, 0);
     assert.equal(loadCfg().menuHeight, 0);
     assert.equal(loadCfg().statusGameX, -1);
     assert.equal(loadCfg().statusHomeY, -1);
-    data = '{"noShake":true,"noJunk":true}';
+    data.set('crabhook-adv-cfg-v1', '{"noShake":true,"noJunk":true}');
+    data.set('crab-hook-locale', 'zh-HK');
+    data.set('crab-lang', 'zh-TW');
+    assert.equal(readPreference(LOCALE_KEY), 'zh-HK');
+    assert.equal(data.get(LOCALE_KEY), 'zh-HK');
+    writePreference(LOCALE_KEY, 'en');
+    assert.equal(readPreference(LOCALE_KEY), 'en');
+    assert.equal(data.get('crab-lang'), 'zh-TW');
     const cfg = loadCfg();
     assert.equal(cfg.noAds, true);
+    assert.equal(JSON.parse(data.get(CFG_KEY)).noJunk, true);
     cfg.noAds = false;
     Object.assign(cfg, panelSize(450, 315));
     Object.assign(cfg, { statusHomeX: 0, statusHomeY: 1, statusGameX: 0.44, statusGameY: 0.25 });
@@ -39,8 +47,8 @@ function testSettings() {
     assert.equal(loadCfg().menuHeight, 315);
     assert.equal(loadCfg().noAds, false);
     assert.equal(loadCfg().noJunk, true);
-    assert.equal('noShake' in JSON.parse(data), false);
-    data = '{"noShake":true,"noAds":false}';
+    assert.equal('noShake' in JSON.parse(data.get(CFG_KEY)), false);
+    data.set(CFG_KEY, '{"noShake":true,"noAds":false}');
     assert.equal(loadCfg().noAds, false);
   } finally {
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
@@ -197,7 +205,7 @@ async function testVendingAds() {
   installHooks(H, { STATE: state, ONLINE_STATE: online });
   const calls = [];
   const ctx = {
-    window: { __CHA__: H },
+    window: { __CRAB_BUBBLE__: H },
     stock: {}, busy: { value: false }, meta: { ads: [] }, items: { value: 'prices' },
     rates: [9, 8.5, 5], Math: { floor: Math.floor, random: () => 0.5 },
     sound: name => calls.push(name), play: () => calls.push('play'), sync: () => calls.push('sync'),

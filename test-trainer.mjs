@@ -1,4 +1,4 @@
-// Unified test runner for CrabHook Adventure.
+// Unified test runner for Crab-Bubble.
 // Run full suite:      npm test
 // Run filtered suites: npm test -- ops   (or: node --experimental-vm-modules test-trainer.mjs 05c coop)
 

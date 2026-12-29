@@ -1,31 +1,31 @@
 /*
- * CrabHook Adventure - Multilingual trainer for Fishing Crab Adventure (https://cubk.cn/rust-adventure/)
+ * Crab-Bubble - Multilingual trainer for Fishing Crab Adventure (https://cubk.cn/rust-adventure/)
  * Desktop: press INS to toggle menu (macOS: Right Shift) | Mobile: tap the crab button
  */
-/* global __CHA_ENTRY__, __STYLE_CSS__, __APP_VERSION__ */
+/* global __CRAB_BUBBLE_ENTRY__, __STYLE_CSS__, __APP_VERSION__ */
 
 import { msg } from './lang/index.js';
 import { loadCfg, saveCfg } from './config.js';
 import { bootPatchedGame, handleMobileOuterShell } from './loader/boot.js';
-import { attachCrabHookBridge } from './runtime/bridge.js';
+import { attachCrabBubbleBridge } from './runtime/bridge.js';
 import { mountOverlay } from './ui/overlay.js';
 
 (async function main() {
   'use strict';
 
-  if (window.__CHA__?._mounted) {
-    window.__CHA__.toggleUI(true);
-    console.log('[CrabHook-Adv]', msg('ui.opened'));
+  if (window.__CRAB_BUBBLE__?._mounted) {
+    window.__CRAB_BUBBLE__.toggleUI(true);
+    console.log(msg('ui.opened'));
     return;
   }
-  if (window.__CHA__?._loading) return;
+  if (window.__CRAB_BUBBLE__?._loading) return;
 
   const getEntrySource = () =>
-    typeof __CHA_ENTRY__ === 'function' ? '(' + __CHA_ENTRY__.toString() + ')()' : null;
+    typeof __CRAB_BUBBLE_ENTRY__ === 'function' ? '(' + __CRAB_BUBBLE_ENTRY__.toString() + ')()' : null;
 
   if (await handleMobileOuterShell(getEntrySource)) return;
 
-  if (window.__CHA__?._mounted || window.__CHA__?._loading) return;
+  if (window.__CRAB_BUBBLE__?._mounted || window.__CRAB_BUBBLE__?._loading) return;
   const cfg = loadCfg();
   const persistCfg = () => saveCfg(cfg);
 
@@ -37,7 +37,7 @@ import { mountOverlay } from './ui/overlay.js';
     _mounted: false,
     cfg,
     _attach(symbols) {
-      attachCrabHookBridge(hack, symbols);
+      attachCrabBubbleBridge(hack, symbols);
     },
     _bind(api) {
       rtApi = api;
@@ -51,7 +51,7 @@ import { mountOverlay } from './ui/overlay.js';
       persistCfg();
     },
   };
-  window.__CHA__ = hack;
+  window.__CRAB_BUBBLE__ = hack;
 
   const ok = await bootPatchedGame({ hack, getApi: () => rtApi });
   if (!ok) return;
@@ -67,5 +67,5 @@ import { mountOverlay } from './ui/overlay.js';
 
   hack._loading = false;
   hack._mounted = true;
-  console.log(`[CrabHook-Adv] v${__APP_VERSION__} loaded.`);
+  console.log(`[Crab-Bubble] v${__APP_VERSION__} loaded.`);
 })();

@@ -32,10 +32,10 @@ jobs:
       - run: npm test
       - uses: actions/upload-artifact@v5
         with:
-          name: CrabHook-Adventure
+          name: Crab-Bubble
           if-no-files-found: error
           path: |
-            dist/CrabHook-Adventure.js
-            dist/CrabHook-Adventure.min.js
-            dist/CrabHook-Adventure.user.js
-            dist/CrabHook-Adventure.bookmarklet.txt
+            dist/Crab-Bubble.js
+            dist/Crab-Bubble.min.js
+            dist/Crab-Bubble.user.js
+            dist/Crab-Bubble.bookmarklet.txt

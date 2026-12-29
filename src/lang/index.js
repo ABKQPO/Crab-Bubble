@@ -27,14 +27,14 @@ export function setGameLanguage(tag) {
   game = tags[detectLanguage([tag])];
 }
 
-export function setHookLanguage(tag) {
+export function setPanelLanguage(tag) {
   preference = Object.hasOwn(tags, tag) ? tag :
     Object.keys(tags).find(key => tags[key] === tag) || 'auto';
 }
 
-export const hookLocale = () => preference === 'auto' ? game : tags[preference];
-export const hookPreference = () => preference;
-export const hookTag = () => Object.keys(tags).find(tag => tags[tag] === hookLocale());
+export const panelLocale = () => preference === 'auto' ? game : tags[preference];
+export const panelPreference = () => preference;
+export const panelTag = () => Object.keys(tags).find(tag => tags[tag] === panelLocale());
 
 export function msgAt(key, locale, params) {
   if (!Object.hasOwn(zhCN, key)) return key;
@@ -44,9 +44,9 @@ export function msgAt(key, locale, params) {
     Object.hasOwn(params, name) ? String(params[name]) : match);
 }
 
-// Hook equivalents of the game's plain text and positional formatting calls.
+// Panel equivalents of the game's plain text and positional formatting calls.
 // Named parameters are supported as well, so translations can reorder values.
-export const msg = (key, params) => msgAt(key, hookLocale(), params);
+export const msg = (key, params) => msgAt(key, panelLocale(), params);
 export const optionalMsg = key => Object.hasOwn(zhCN, key) ? msg(key) : '';
 export const format = (key, ...args) => msg(key, args);
 

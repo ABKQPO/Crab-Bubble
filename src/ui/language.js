@@ -1,33 +1,26 @@
+import { LOCALE_KEY, readPreference, writePreference } from '../config.js';
 import {
-  tags, setGameLanguage, detectLanguage, hookLocale, hookPreference, hookTag, msg, msgAt, setHookLanguage,
+  tags, setGameLanguage, detectLanguage, panelLocale, panelPreference, panelTag, msg, msgAt, setPanelLanguage,
 } from '../lang/index.js';
-
-function stored(key) {
-  try { return localStorage.getItem(key); } catch { return null; }
-}
-
-function save(key, value) {
-  try { localStorage.setItem(key, value); } catch { /* session only */ }
-}
 
 // Bind only explicit template references. Dynamic labels are produced by their
 // renderers, so a language switch never rewrites arbitrary text in the document.
 export function bindTemplate(root, render) {
   // The game finishes locale initialization before mounting the overlay.
   function followGame() {
-    const tag = document.documentElement.lang || stored('crab-lang') ||
+    const tag = document.documentElement.lang || readPreference('crab-lang') ||
       detectLanguage(navigator.languages?.length ? navigator.languages : [navigator.language]);
     setGameLanguage(tag);
   }
   followGame();
   const observer = new MutationObserver(() => {
     if (!root.host.isConnected) return observer.disconnect();
-    const previous = hookLocale();
+    const previous = panelLocale();
     followGame();
-    if (hookLocale() !== previous) root.dispatchEvent(new Event('localechange'));
+    if (panelLocale() !== previous) root.dispatchEvent(new Event('localechange'));
   });
   observer.observe(document.documentElement, { attributeFilter: ['lang'] });
-  setHookLanguage(stored('crab-hook-locale'));
+  setPanelLanguage(readPreference(LOCALE_KEY));
   root.innerHTML = render(key => '@@' + key + '@@');
   const bindings = [];
   function bind(node) {
@@ -45,7 +38,7 @@ export function bindTemplate(root, render) {
     else for (const attr of node.attributes) bind(attr);
   }
   function update() {
-    root.host.lang = hookTag();
+    root.host.lang = panelTag();
     for (const renderLabel of bindings) renderLabel();
   }
   root.addEventListener('localechange', update);
@@ -66,7 +59,7 @@ export function mountLanguagePicker(root) {
     list.append(button);
   }
   function update() {
-    const selected = hookPreference();
+    const selected = panelPreference();
     for (const button of list.children) {
       const tag = button.dataset.lang;
       const active = selected === tag;
@@ -80,9 +73,9 @@ export function mountLanguagePicker(root) {
     const tag = event.target.dataset.lang;
     if (!tag) return;
     wrap.open = false;
-    if (tag === hookPreference()) return;
-    setHookLanguage(tag);
-    save('crab-hook-locale', tag);
+    if (tag === panelPreference()) return;
+    setPanelLanguage(tag);
+    writePreference(LOCALE_KEY, tag);
     root.dispatchEvent(new Event('localechange'));
   });
   root.addEventListener('localechange', update);

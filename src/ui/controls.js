@@ -1,5 +1,5 @@
 import { chapterLabel, plain, saveChapters } from './language.js';
-import { msg, hookLocale, optionalMsg } from '../lang/index.js';
+import { msg, panelLocale, optionalMsg } from '../lang/index.js';
 import { createFacePreview } from './face.js';
 import { mountSaves, onTitleScreen } from './saves.js';
 export function controls({ root, host, api, cfg, win, orb, hack }) {
@@ -513,7 +513,7 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
   let chapterStamp;
   function chapterPanel() {
     const info = ex().chapterInfo(),
-      key = hookLocale() + JSON.stringify(info);
+      key = panelLocale() + JSON.stringify(info);
     if (key === chapterStamp) return;
     chapterStamp = key;
     const { ch4, hints = [], known, battle, clear, steps } = info;
