@@ -1,0 +1,41 @@
+name: Build and test
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [master, main, 'release/**']
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test
+      - uses: actions/upload-artifact@v5
+        with:
+          name: CrabHook-Adventure
+          if-no-files-found: error
+          path: |
+            dist/CrabHook-Adventure.js
+            dist/CrabHook-Adventure.min.js
+            dist/CrabHook-Adventure.user.js
+            dist/CrabHook-Adventure.bookmarklet.txt
