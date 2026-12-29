@@ -1,7 +1,27 @@
 import assert from 'node:assert/strict';
 
 import { attachCrabHookBridge } from '../src/runtime/bridge.js';
-import { scanActiveChoices, syncBenchDoneSlots } from '../src/ui/advisorHud.js';
+import { scanActiveChoices as scanGameChoices, syncBenchDoneSlots } from '../src/ui/advisorHud.js';
+
+// The modal and game tables must agree, independent of the panel locale.
+const gameText = {
+  shop: { remove: ['git rm'], upgrade: ['Code Review'] },
+  bench: { rm: { title: '删掉一张牌' }, copy: { title: '复制哪一张' } },
+  remove: '删牌', upgrade: '升级', watchAd: '看广告',
+  boons: [{
+    book: ['《形式化验证入门》', '升级 2 张初始牌'],
+    fund: ['一枚没卖的币', '获得 90 金币'],
+    pack: ['一包没拆的卡', '从三张史诗或传说牌里挑一张'],
+  }],
+  camps: [{
+    rest: ['睡一觉', '回复一半生命'], up: ['升级一张牌', '挑一张牌升级'],
+    purge: ['删一张牌', '从牌库里删掉一张牌'], max: ['扩容', '最大生命增加 8 点'],
+  }, { rest: ['休息', '回复一半生命'], purge: ['删牌', '移除一张牌'] }],
+  rest: { heal: ['包扎', '回复一半生命'], up: ['磨刀', '升级一张牌'], drop: ['扔掉累赘', '删掉一张牌'] },
+  bluff: ['糊弄过去', '动手'],
+  events: { stable: { options: [['换一张', '删掉一张牌，获得 45 金币'], ['我就用新的', '什么都不发生']] } },
+};
+const scanActiveChoices = (doc, map, stock, game = gameText) => scanGameChoices(doc, map, stock, game);
 
 export async function run() {
 // 6. AGI (Card/Relic Pick, Upgrade, Remove & Copy Advisor) Verification
@@ -573,6 +593,7 @@ console.log('\n=== 6. AGI (Pick, Upgrade, Remove & Copy Recommendations) ===');
 
   const mkDoc = modals => ({ querySelectorAll: sel => (sel === '.modal' ? modals : []) });
   const scanShopOnly = scanActiveChoices(mkDoc([shopModal]), new Map());
+  scanActiveChoices(mkDoc([shopModal]), new Map(), () => assert.fail('unrelated modals must not query vending stock'));
   assert.equal(scanShopOnly.shop, true, 'detects Shop when Shop is the topmost modal');
   assert.deepEqual(
     scanShopOnly.entries.map(e => `${e.kind}:${e.id}`),
@@ -942,6 +963,13 @@ console.log('\n=== 6. AGI (Pick, Upgrade, Remove & Copy Recommendations) ===');
     },
   });
   const v8VendScan = scanActiveChoices(mkDoc([mkV8VendModal()]), new Map(), labStock);
+  let stockReads = 0;
+  const lazyVend = scanActiveChoices(mkDoc([mkV8VendModal()]), new Map(), () => {
+    stockReads++;
+    return labStock;
+  });
+  assert.equal(stockReads, 1);
+  assert.deepEqual(lazyVend.entries.map(e => e.id), v8VendScan.entries.map(e => e.id));
   assert.deepEqual(
     v8VendScan?.entries.map(x => `${x.kind}:${x.id}`),
     ['card:bankrupt', 'card:fc_chain', 'relic:whitepaper', 'service:shop_upgrade', 'service:shop_remove'],
@@ -1078,23 +1106,13 @@ console.log('\n=== 6. AGI (Pick, Upgrade, Remove & Copy Recommendations) ===');
   r = advApi.evaluatePicks('card', [{ id: 'dk0_generator' }, { id: 'dk_torch' }]);
   assert.ok(r.results.find(x => x.id === 'dk0_generator').reasons.includes('Too Many'), 'applies duplicate Too Many penalty to 3rd dk0_generator via normId');
 
-  // 6v. V13 Traditional Chinese (`zh-TW` / `zh-HK`) DOM localization support via `localeTr`!
-  const mockZhTw = s =>
-    String(s)
-      .replace(/内存/g, '記憶體')
-      .replace(/缓存/g, '快取')
-      .replace(/预热/g, '預熱')
-      .replace(/硬盘/g, '硬碟')
-      .replace(/升级/g, '升級')
-      .replace(/删掉/g, '刪掉')
-      .replace(/张/g, '張')
-      .replace(/回复/g, '回復')
-      .replace(/复制/g, '複製')
-      .replace(/动手/g, '動手')
-      .replace(/糊弄过去/g, '糊弄過去')
-      .replace(/包扎/g, '包紮')
-      .replace(/扔掉累赘/g, '扔掉累贅')
-      .replace(/循环/g, '循環');
+  // 6v. V13 Traditional Chinese game UI, with the panel still in Simplified Chinese.
+  const mockZhTw = {
+    rest: { heal: ['包紮', '回復一半生命'], up: ['磨刀', '升級一張牌'], drop: ['扔掉累贅', '刪掉一張牌'] },
+    bluff: ['糊弄過去', '動手'],
+    rules: { oom: { name: '記憶體不足' }, warm: { name: '快取預熱' } },
+    perks: { up: { name: '升級兩張牌' }, heal: { name: '回復四成生命' } },
+  };
   const twChoiceScan = scanActiveChoices(
     mkDoc([mkOpsChoiceModal(['包紮 回復一半生命', '磨刀 升級一張牌', '扔掉累贅 刪掉一張牌'])]),
     new Map(),
@@ -1104,7 +1122,7 @@ console.log('\n=== 6. AGI (Pick, Upgrade, Remove & Copy Recommendations) ===');
   assert.deepEqual(
     twChoiceScan?.entries.map(e => e.id),
     ['camp_heal', 'camp_up', 'camp_remove'],
-    'scanActiveChoices parses Traditional Chinese (zh-TW/zh-HK) choices via localeTr'
+    'scanActiveChoices parses Traditional Chinese (zh-TW/zh-HK) choices from game tables'
   );
   const twBluffScan = scanActiveChoices(mkDoc([mkOpsChoiceModal(['糊弄過去', '動手'])]), new Map(), null, mockZhTw);
   assert.deepEqual(
@@ -1411,8 +1429,7 @@ console.log('\n=== 6. AGI (Pick, Upgrade, Remove & Copy Recommendations) ===');
     ['card:op_four:158:1', 'card:op_sleeve:46:0', 'relic:chair:0:0', 'service:shop_upgrade:75:0', 'service:shop_remove:50:0'],
     'V14 Vending scanActiveChoices resolves A1..A2 cards, B1 relic, AND V14 up/cut hotspots with exact prices & poor flags'
   );
-  // Traditional Chinese V14 labels via localeTr
-  const tradTr = s => s.replace(/删/g, '刪').replace(/升/g, '升').replace(/牌/g, '牌');
+  // Traditional Chinese V14 labels from game tables
   const v14VendTradScan = scanActiveChoices(
     mkDoc([{
       hidden: false,
@@ -1429,7 +1446,7 @@ console.log('\n=== 6. AGI (Pick, Upgrade, Remove & Copy Recommendations) ===');
     }]),
     new Map(),
     opsStock,
-    tradTr
+    { upgrade: '升級', remove: '刪牌' }
   );
   assert.deepEqual(
     v14VendTradScan?.entries.map(e => `${e.id}:${e.price}`),
