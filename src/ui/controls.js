@@ -209,10 +209,66 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     if (!reuse) cardList.replaceChildren(...cards.map(row => row.button));
     filterCards(true);
   }
+  function owned() {
+    const next = ex().deckRows(),
+      q = el('ownedQuery').value.trim().toLowerCase();
+    const key = next.map(r => r.card.id + !!r.card.up + r.zone).join('|') + ':' + q;
+    if (deckSig === key && rows.every((r, i) => r.card === next[i]?.card)) {
+      rows = next;
+      return;
+    }
+    if (anchor?.dataset.help === 'owned') hide();
+    deckSig = key;
+    rows = next;
+    armed = null;
+    const nodes = [];
+    const game = api()?.getGameText?.();
+    const piles = { deck: game?.deck, draw: game?.piles?.draw, discard: game?.piles?.disc, exhaust: game?.piles?.exh };
+    rows.forEach((r, i) => {
+      const c = r.card,
+        d = ex().info(c.id);
+      if (!d || !(d.name + c.id).toLowerCase().includes(q)) return;
+      const item = document.createElement('div');
+      item.className = 'ownedRow';
+      Object.assign(item.dataset, { help: 'owned', idx: i });
+      const zone = piles[r.zone] || optionalMsg('zone.' + r.zone) || r.zone;
+      const prefix = r.permanent ? zone : msg('ui.temp_zone', { zone });
+      const title = btn(prefix + '  ' + d.name + (c.up ? ' +' : ''), () => {});
+      const up = btn(c.up ? msg('ui.downgrade') : msg('ui.upgrade'), () => note('ownedMsg', () => ex().deckChange(c, !c.up)));
+      up.disabled = !d.up;
+      up.className = 'act';
+      const del = btn(msg('ui.remove'), () => {
+        if (armed !== item) {
+          if (armed) armed.lastChild.textContent = msg('ui.remove');
+          armed = item;
+          del.textContent = msg('ui.confirm');
+          setTimeout(() => {
+            if (armed === item) {
+              armed = null;
+              del.textContent = msg('ui.remove');
+            }
+          }, 3000);
+          return;
+        }
+        note('ownedMsg', () => ex().deckChange(c, null), msg('ui.removed'));
+      });
+      del.className = 'act danger';
+      item.append(title, up, del);
+      nodes.push(item);
+    });
+    el('owned').replaceChildren(...(nodes.length ? nodes : [rows.length ? msg('ui.deck.no_matches') : msg('ui.start_a_run_first')]));
+  }
+  el('ownedQuery').oninput = owned;
+  for (const [id, up] of [
+    ['b-up-all', true],
+    ['b-down-all', false],
+  ])
+    el(id).onclick = () => note('ownedMsg', () => ex().deckChange(null, up), up ? msg('ui.all_cards_upgraded') : msg('ui.all_upgrades_reverted'));
   function tick() {
     if (document.hidden || host.hidden || !cfg.menuOpen || cfg.menuCollapsed) return;
     const tab = cfg.activeTab;
     if (!enabled()) return;
+    if (tab === 'library') return owned();
   }
   root.addEventListener('click', () => queueMicrotask(tick));
   setInterval(tick, 220);

@@ -140,6 +140,83 @@ export function createActions(
     if (!state.b || state.busy) throw Error(msg('ui.error.not_playable'));
     return state;
   }
+  function deckRows() {
+    const run = STATE?.run;
+    if (!local() || !run) return [];
+    const { b } = scene();
+    const rows = run.deck.map(c => ({ card: c, instances: [], permanent: true, zone: 'deck' }));
+    if (!b) return rows;
+    const map = new Map(), seen = new Set();
+    for (const row of rows) map.set(row.card, row);
+    for (const [zone, pile] of [
+      ['hand', b.hand],
+      ['draw', b.draw_],
+      ['discard', b.discard],
+      ['exhaust', b.exhaust],
+      ['trash', b.trash],
+      ['later', b.later?.map(t => t.card)],
+    ]) {
+      for (const c of pile || []) {
+        if (!c?.id || seen.has(c)) continue;
+        seen.add(c);
+        let row = map.get(b.home?.get(c.uid));
+        if (!row || row.card.id !== c.id) {
+          row = { card: c, instances: [], zone, permanent: false };
+          rows.push(row);
+        }
+        row.instances.push(c);
+        row.zone = zone;
+        if (zone === 'hand') row.live = STATE.bv.snap?.hand?.find(h => h.uid === c.uid);
+      }
+    }
+    return rows.sort((a, b) => Number(b.zone === 'hand') - Number(a.zone === 'hand'));
+  }
+  function deckChange(card, up) {
+    const { b, busy } = scene(),
+      run = STATE.run;
+    if (!local() || !run || busy) throw Error(msg('ui.error.busy'));
+    const rows = deckRows().filter(x => !card || x.card === card);
+    if (!rows.length) throw Error(msg('ui.error.stale_deck'));
+    if (up === null && (!card || (rows[0].permanent && run.deck.length < 2))) throw Error(msg('ui.keep_at_least_one_card'));
+    const undo = [];
+    function cut(a, fn) {
+      if (!Array.isArray(a)) return;
+      for (let i = a.length - 1; i >= 0; i--)
+        if (fn(a[i])) {
+          const [item] = a.splice(i, 1);
+          undo.push(() => a.splice(i, 0, item));
+        }
+    }
+    try {
+      for (const r of rows) {
+        if (up === null) {
+          if (r.permanent) cut(run.deck, c => c === card);
+          if (b) {
+            const match = c => r.instances.includes(c) || (r.permanent && c && b.home?.get(c.uid) === card);
+            for (const pile of [b.hand, b.draw_, b.discard, b.exhaust, b.trash]) cut(pile, match);
+            cut(b.later, t => match(t.card));
+            if (r.permanent && b.home)
+              for (const [uid, source] of b.home)
+                if (source === card) {
+                  b.home.delete(uid);
+                  undo.push(() => b.home.set(uid, source));
+                }
+          }
+        } else if (CARDS[r.card.id]?.up)
+          for (const c of new Set([r.card, ...r.instances])) {
+            const prev = c.up;
+            undo.push(() => (c.up = prev));
+            c.up = up;
+          }
+      }
+      repaint();
+      if (rows.some(r => r.permanent)) saveRun?.();
+    } catch (err) {
+      for (const restore of undo.reverse()) restore();
+      repaint();
+      throw err;
+    }
+  }
   function describeCard(card) {
     if (!CARDS?.[card.id] || typeof S.describeCard !== 'function') return;
     try {
@@ -160,6 +237,8 @@ export function createActions(
     scene,
     describeCard,
     previewFace,
+    deckRows,
+    deckChange,
     info: id => CARDS?.[id],
   };
 
