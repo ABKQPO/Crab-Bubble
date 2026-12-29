@@ -3,7 +3,9 @@
 
 import { isOnlineMode } from '../online.js';
 import { ensureLiveFeedHooked, ensureQuickHooked } from '../hooks.js';
-import { createAutoHelpers } from './helpers.js';
+import { createDamageHelpers } from './core/damage.js';
+import { createTargetingHelper } from './core/targeting.js';
+import { createCopyPickerHelpers } from './core/copyPicker.js';
 import { analyzeTurnContext } from './core/context.js';
 import { evaluateCard } from './core/evaluate.js';
 import { selectBestCandidate } from './core/ordering.js';
@@ -19,7 +21,8 @@ const MATE_TARGET_CARDS = new Set(['p_ward', 'p_undo', 'p_power', 'p_review', 'p
 export function createAutoBattle(H, S, env = {}) {
   const { CARDS, STATE } = S;
   const doc = env.doc !== undefined ? env.doc : (typeof document !== 'undefined' ? document : null);
-  const helpers = createAutoHelpers(H, S);
+  const damage = createDamageHelpers(H, S);
+  const helpers = { ...damage, ...createTargetingHelper(S, damage), ...createCopyPickerHelpers(H, S, damage) };
 
   let autoLastBattle = null;
   let autoLastTurn = -1;
