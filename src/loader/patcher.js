@@ -128,6 +128,8 @@ export function extractGameSymbols(code) {
         )
       : null;
 
+  // Resolve the same two functions used to build the game's hand cards.
+  const handFace = code.match(/function ([\w$]+)\(([\w$]+)\)\{let [\w$]+=\2\.text\?\2:([\w$]+)\(\2\),[\w$]+=\[\.\.\.[\w$]+\.kw\]/);
   const codexList = codexM?.[2] || null;
   const codexList2 = codexList
     ? pick(new RegExp(`\\b${esc(codexList)}=Object\\.keys\\([A-Za-z0-9_$]+\\),([A-Za-z0-9_$]+)=Object\\.keys\\(`))
@@ -165,6 +167,10 @@ export function extractGameSymbols(code) {
     setSceneDark: pick(
       /function ([A-Za-z0-9_$]+)\(\w+,\w+,\w+,\w+=\[\]\)\{let \w+=\w+\.scene,\w+=\w+\.userData;if\(!\w+&&!\w+\.dark\)return/
     ),
+    renderFace: handFace?.[1],
+    describeCard: handFace?.[3],
+    statusDefs: pick(/\.sts\.replaceChildren\(\.\.\.Object\.entries\([\w$]+\)\.filter\(\(\[[\w$]+\]\)=>([\w$]+)\[[\w$]+\]\)/),
+    iconSvg: pick(/([\w$]+)=[\w$]+=>`<svg class="ico" viewBox="0 0 24 24"/),
     CARDS: pick(/\.filter\(\(\{c:\w+\}\)=>!\w+\.up&&([A-Za-z0-9_$]+)\[\w+\.id\]\.up\)/),
     RELICS: relics,
     RELIC_TEXT: pick(/([A-Za-z0-9_$]+)=\{bodhi:\[/) || relicTextsM?.[1] || null,
@@ -222,7 +228,8 @@ export function extractGameSymbols(code) {
       pick(/async function ([A-Za-z0-9_$]+)\(\w+\)\{let \w+=\w+;for\(;;\)\{let \w+=[A-Za-z0-9_$]+\.run\.flags\.omega===2/),
     CH2: pick(/([A-Za-z0-9_$]+)=function\(\w+,\w+\)\{(?:let \w+=\(\)=>[^;]+;)?async function \w+\(\w+\)\{let \w+=[A-Za-z0-9_$]+\(\w+,void 0,2\)/),
     CH3: pick(/([A-Za-z0-9_$]+)=function\(\w+,\w+\)\{(?:(?!function\(\w+,\w+\)\{).){0,300}?async function \w+\(\w+\)\{let \w+=[A-Za-z0-9_$]+\(\w+,void 0,3\)/),
-    CH4: pick(/([A-Za-z0-9_$]+)=function\(\w+,\w+\)\{(?:(?!function\(\w+,\w+\)\{).){0,400}?async function \w+\(\w+\)\{let \w+=[A-Za-z0-9_$]+\(\w+,void 0,4\)/),
+    CH4: pick(/([A-Za-z0-9_$]+)=function\(\w+,\w+\)\{(?:(?!function\(\w+,\w+\)\{).){0,400}?async function \w+\(\w+\)\{let \w+=[A-Za-z0-9_$]+\(\w+,void 0,4\)/) ||
+      pick(/([A-Za-z0-9_$]+)\s+as\s+ch4\b/),
     OPS: pick(/([A-Za-z0-9_$]+)=function\(\w+,\w+\)\{(?:(?!function\(\w+,\w+\)\{).){0,600}?ops:\{deaths:0\}/),
     SIDE:
       pick(/\b([A-Za-z0-9_$]+)\s+as\s+side\b/) ||
@@ -282,9 +289,10 @@ export function patchGameCode(rawCode, baseUrl) {
   const entries = Object.entries(symbols).map(([k, v]) =>
     k === 'WORLD_RIG' ? `getWorldRig:${v ? `()=>${v}` : 'void 0'}` : `${k}:${v || 'void 0'}`
   );
+  entries.push('UI_TEXT:' + uiBindings(rawCode, symbols));
   const attachStmt = `window.__CHA__?._attach({${entries.join(',')}})`;
 
-  const launchExportRe = /export\s*\{[A-Za-z0-9_$]+\s+as\s+launch\}/;
+  const launchExportRe = /export\s*\{[^{}]*?\bas\s+launch\b[^{}]*\}/;
   const legacyBootRe = /\(\(e=\(\)=>[A-Za-z0-9_$]+\(!0\)\)=>[A-Za-z0-9_$]+\(e\)/;
 
   if (launchExportRe.test(code)) {
@@ -296,4 +304,61 @@ export function patchGameCode(rawCode, baseUrl) {
   }
 
   return { code, symbols };
+}
+
+// Resolve only the already localized fields used by the trainer. Anchors are
+// game consumers, independent of the game's source language and minified names.
+export function uiBindings(code, symbols) {
+  const match = re => code.match(re)?.[1];
+  const codex = symbols.CODEX_LIST ? code.indexOf(symbols.CODEX_LIST + '=Object.keys(') : -1;
+  const text = codex < 0 ? code : code.slice(0, codex);
+  const name = text.match(/,([\w$]+)=([\w$]+)=>[\w$]+\[\2\]\?\.\[0\]\|\|[\w$]+\[\2\]\?\.\[0\]/)?.[1];
+  const chapter = match(/(?<![\w$.])([\w$]+)\.list\[[\w$.]+\]\.line\b/);
+  const core = match(/:([\w$]+)\.shop\.remove\[0\]/);
+  const forge = match(/=([\w$]+)\.bugs\[\w+\];var /) || match(/\.pick\(([\w$]+)\.asks\[/);
+  const events = match(/options:\w+\}=([\w$]+)\[\w+\];Object\.assign\(\w+,\{name:/);
+  const camp = match(/\(([\w$]+)\.vacuum\)/);
+  const camps = [...code.matchAll(/,([\w$]+)\.camp,\w+\.map\(/g)].map(m => m[1]);
+  const ops = match(/name:([\w$]+)\.purge,snd:/);
+  const bluff = match(/,([\w$]+)\.pick\.map\(\w+=>[\w$]+\(\[\w+\]\)\)/);
+  const vend = match(/\?([\w$]+)\[\w+\.act\]:\w+\.code\}/);
+  const ad = match(/\.fillText\(([\w$]+)\.watch,\d+,/);
+  const alameda = match(/herpool[`'"]\},[\w$]+\([`'"]span[`'"],([\w$]+)\.name\)/);
+  const mech = match(/mech4[`'"],\{at:[^}]+\},([\w$]+)\.name,[`'"]{2},[`'"]foe/);
+  const schools = match(/,junk:([\w$]+)\.junk\}/);
+  const keywords = match(/\?([\w$]+)\.unsafe\[1\]:/);
+  const office = match(/,oa:\[([\w$]+)\.oa\.name\[/);
+  const tab = match(/\.word\(-1,([\w$]+)\.tab\.label\)/);
+  const lever = match(/=([\w$]+)\.lever,\w+=\w+\.rule\.dash/);
+  const trade = match(/\.endWord=\w+\?([\w$]+)\.end:/);
+  const skip = match(/hudbtn\.skip[^\w]{2,6}onclick:\w+\},([\w$]+)\.skip\)/);
+  const types = match(/\$\{([\w$]+)\[\w+\.type\]\?.<div class="kind">/);
+  const piles = match(/Object\.entries\(([\w$]+)\.piles\)/);
+  const rules = match(/\(([\w$]+)\)\[\w+\.rule\]\.name/);
+  const perks = match(/\(([\w$]+)\)\[\w+\.perk\]\.name/);
+  const boonFn = match(/async function ([\w$]+)\(\w+,\w+,\w+=[\w$]+\.boon\)/);
+  const boons = [];
+  if (boonFn) {
+    const fn = boonFn.replaceAll('$', '\\$');
+    for (const m of code.matchAll(new RegExp('await ' + fn + '\\([^,()]{1,60},[^,()]{1,60},([\\w$]+)\\)', 'g')))
+      boons.push(m[1]);
+  }
+  const ref = (id, field = '') => id ? '(typeof ' + id + '==="undefined"?undefined:' + id + field + ')' : 'undefined';
+  const refs = names => '[' + [...new Set(names)].join(',') + ']';
+  const bindings = {
+    enemyName: ref(name), chapters: ref(chapter, '.list'), alameda: ref(alameda, '.name'),
+    mech: ref(mech, '.name'), purge: ref(ops, '.purge'), schools: ref(schools), types: ref(types),
+    unplayable: ref(keywords, '.unplayable?.[0]'), oa: ref(office, '.oa'), gray: ref(office, '.gray'),
+    tab: ref(tab, '.tab?.label'), lever: ref(lever, '.lever?.label'),
+    energy: ref(piles, '.energy'), endTurn: ref(piles, '.end'), tradeEnd: ref(trade, '.end'),
+    close: ref(core, '.close'), generate: ref(tab, '.tab?.gen?.label'), skip: ref(skip, '.skip'),
+    take: ref(core, '.gift?.ok'), closeAd: ref(ad, '.close'),
+    piles: ref(piles, '.piles'), deck: ref(core, '.hud?.deck'), shop: ref(core, '.shop'), bench: ref(core, '.bench'),
+    boons: refs([ref(core, '.boon'), ...boons.map(id => ref(id))]),
+    events: ref(events), camp: ref(camp), camps: refs(camps.map(id => ref(id))),
+    rest: ref(ops, '.rest'), bluff: ref(bluff, '.pick'), atm: ref(forge, '.atm'), watchAd: ref(ad, '.watch'),
+    remove: ref(vend, '.cut'), upgrade: ref(vend, '.up'), bugs: ref(forge, '.bugs'), asks: ref(forge, '.asks'),
+    rules: ref(rules), perks: ref(perks),
+  };
+  return '{' + Object.entries(bindings).map(([key, value]) => key + ':' + value).join(',') + '}';
 }

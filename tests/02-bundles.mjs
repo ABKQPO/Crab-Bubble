@@ -3,7 +3,21 @@ import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 
-import { resolveSplitEntry, patchGameCode } from '../src/loader/patcher.js';
+import { resolveSplitEntry, patchGameCode, uiBindings } from '../src/loader/patcher.js';
+
+function checkGameText(code, symbols) {
+  const bindings = uiBindings(code, symbols);
+  for (const field of ['enemyName', 'chapters', 'mech', 'purge', 'alameda', 'events', 'camp', 'asks',
+    'bugs', 'types', 'schools', 'piles', 'deck', 'shop', 'bench', 'rest', 'bluff', 'atm', 'watchAd',
+    'remove', 'upgrade', 'rules', 'perks', 'unplayable', 'oa', 'gray', 'tab', 'lever',
+    'energy', 'endTurn', 'tradeEnd', 'close', 'generate', 'skip', 'take', 'closeAd']) {
+    assert.ok(bindings.includes(field + ':(typeof '), 'game exposes ' + field);
+  }
+  for (const [field, count] of [['boons', 4], ['camps', 3]]) {
+    const list = bindings.split(field + ':[')[1].split(']')[0];
+    assert.equal(list.split(',').length, count, field);
+  }
+}
 
 const bundleDir = process.env.CRABHOOK_BUNDLE_DIR || '';
 
@@ -27,8 +41,6 @@ const v9IndexPath = bundleDir ? path.join(bundleDir, 'index-v9.js') : '';
 const v9GamePath = bundleDir ? path.join(bundleDir, 'game-v9.js') : '';
 const v10IndexPath = bundleDir ? path.join(bundleDir, 'index-v10.js') : '';
 const v10GamePath = bundleDir ? path.join(bundleDir, 'game-v10.js') : '';
-const v17IndexPath = bundleDir ? path.join(bundleDir, 'index-v17.js') : '';
-const v17GamePath = bundleDir ? path.join(bundleDir, 'game-v17.js') : '';
 const v16IndexPath = bundleDir ? path.join(bundleDir, 'index-v16.js') : '';
 const v16GamePath = bundleDir ? path.join(bundleDir, 'game-v16.js') : '';
 const v15IndexPath = bundleDir ? path.join(bundleDir, 'index-v15.js') : '';
@@ -43,7 +55,7 @@ const v11IndexPath = bundleDir ? path.join(bundleDir, 'index-v11.js') : '';
 const v11GamePath = bundleDir ? path.join(bundleDir, 'game-v11.js') : '';
 const CH2_ONLY_SYMS = new Set(['KEY_SAVE2', 'CODEX_LIST2', 'ACH_MAP2', 'CH2', 'RELIC_TEXT2', 'citySky']);
 const CH3_ONLY_SYMS = new Set(['KEY_SAVE3', 'CODEX_LIST3', 'ACH_MAP3', 'CH3', 'RELIC_TEXT3']);
-const CH4_ONLY_SYMS = new Set(['KEY_SAVE4', 'CODEX_LIST4', 'ACH_MAP4', 'CH4', 'RELIC_TEXT4']);
+const CH4_ONLY_SYMS = new Set(['renderFace', 'describeCard', 'statusDefs', 'iconSvg', 'KEY_SAVE4', 'CODEX_LIST4', 'ACH_MAP4', 'CH4', 'RELIC_TEXT4']);
 const OPS_ONLY_SYMS = new Set(['ACH_MAP_OPS', 'KEY_OPS', 'OPS']);
 const V12_ONLY_SYMS = new Set(['KEY_DARK_RAW']);
 const V13_ONLY_SYMS = new Set(['LOCALE_TR']);
@@ -52,27 +64,25 @@ const V17_ONLY_SYMS = new Set(['ACH_ALL']);
 const DARK_ONLY_SYMS = new Set(['KEY_DARK', 'KEY_DARK_NG', 'KEY_DARK_RAW', 'DARK', 'setSceneDark']);
 const ONLINE_ONLY_SYMS = new Set(['ONLINE_STATE']);
 
-if (v17IndexPath && fs.existsSync(v17IndexPath) && fs.existsSync(v17GamePath)) {
-  const entryUrl = 'https://cubk.cn/rust-adventure/js/index-BPwLYSAr.js';
-  const entryCode = fs.readFileSync(v17IndexPath, 'utf8');
-  const split = resolveSplitEntry(entryUrl, entryCode);
-  assert.ok(split, 'split entry detected for v17 index-BPwLYSAr.js');
-  assert.equal(split.gameUrl, 'https://cubk.cn/rust-adventure/js/game-B6rpRbZB.js', 'resolved v17 game chunk URL');
-  assert.deepEqual(
-    split.cssUrls,
-    ['https://cubk.cn/rust-adventure/js/game-ypWZgfZ-.css'],
-    'resolved v17 split CSS URL'
-  );
-  assert.deepEqual(
-    split.initHelper,
-    { url: 'https://cubk.cn/rust-adventure/js/phone-BZJ-mKXs.js', exportName: 'h' },
-    'resolved v17 async locale pre-init helper'
-  );
+for (const [version, entryId, gameId, phoneId] of [
+  ['v17', 'BPwLYSAr', 'B6rpRbZB', 'BZJ-mKXs'],
+  ['v17-update', 'D4a23wU_', 'E7cP0Tvh', 'BnaNgFfF'],
+]) {
+  const indexPath = path.join(bundleDir, 'index-' + version + '.js');
+  const gamePath = path.join(bundleDir, 'game-' + version + '.js');
+  if (!bundleDir || !fs.existsSync(indexPath) || !fs.existsSync(gamePath)) continue;
+  const base = 'https://cubk.cn/rust-adventure/js/';
+  const split = resolveSplitEntry(base + 'index-' + entryId + '.js', fs.readFileSync(indexPath, 'utf8'));
+  assert.ok(split, version + ' split entry');
+  assert.equal(split.gameUrl, base + 'game-' + gameId + '.js');
+  assert.deepEqual(split.cssUrls, [base + 'game-ypWZgfZ-.css']);
+  assert.deepEqual(split.initHelper, { url: base + 'phone-' + phoneId + '.js', exportName: 'h' });
 
-  const rawV17 = fs.readFileSync(v17GamePath, 'utf8');
-  const { code: patched, symbols } = patchGameCode(rawV17, 'https://cubk.cn/rust-adventure/js/');
+  const raw = fs.readFileSync(gamePath, 'utf8');
+  const { code: patched, symbols } = patchGameCode(raw, base);
+  checkGameText(raw, symbols);
   const missing = Object.entries(symbols).filter(([, v]) => !v).map(([k]) => k);
-  assert.deepEqual(missing, [], `all 65 symbols extracted cleanly from v17 game-B6rpRbZB.js (missing: ${missing})`);
+  assert.deepEqual(missing, [], version + ' missing game symbols');
   assert.ok(
     symbols.RELICS && symbols.RELIC_TEXT && symbols.RELIC_TEXT2 && symbols.RELIC_TEXT3 && symbols.RELIC_TEXT4,
     'v17 extracted RELICS and all 4 encrypted RELIC_TEXT tables via fallback'
@@ -87,7 +97,7 @@ if (v17IndexPath && fs.existsSync(v17IndexPath) && fs.existsSync(v17GamePath)) {
   assert.ok(!patched.includes('.window.__CHA__'), 'no malformed member rewrite in v17');
   const mod = new vm.SourceTextModule(patched, { identifier: 'patched-game-v17.js' });
   assert.ok(mod.dependencySpecifiers.every(s => s.startsWith('https://')), `v17 static deps absolute: ${mod.dependencySpecifiers}`);
-  console.log('  [PASS] V17 game-B6rpRbZB.js (Home Redesign & Ch4 Co-op): 65/65 symbols extracted, static imports absolute, 0 syntax errors');
+  console.log(`  [PASS] ${version} game-${gameId}.js: ${Object.keys(symbols).length} symbols, static imports absolute, 0 syntax errors`);
 }
 
 if (v16IndexPath && fs.existsSync(v16IndexPath) && fs.existsSync(v16GamePath)) {
@@ -109,8 +119,9 @@ if (v16IndexPath && fs.existsSync(v16IndexPath) && fs.existsSync(v16GamePath)) {
 
   const rawV16 = fs.readFileSync(v16GamePath, 'utf8');
   const { code: patched, symbols } = patchGameCode(rawV16, 'https://cubk.cn/rust-adventure/js/');
+  checkGameText(rawV16, symbols);
   const missing = Object.entries(symbols).filter(([k, v]) => !v && !V17_ONLY_SYMS.has(k)).map(([k]) => k);
-  assert.deepEqual(missing, [], `all 64 symbols extracted cleanly from v16 game-CawJtTLp.js (missing: ${missing})`);
+  assert.deepEqual(missing, [], `required symbols extracted cleanly from v16 game-CawJtTLp.js (missing: ${missing})`);
   assert.ok(
     symbols.CH4 && symbols.KEY_SAVE4 && symbols.RELIC_TEXT4 && symbols.CODEX_LIST4 && symbols.ACH_MAP4,
     'v16 extracted all 5 Chapter 4 metadata & controller symbols'
@@ -118,9 +129,10 @@ if (v16IndexPath && fs.existsSync(v16IndexPath) && fs.existsSync(v16GamePath)) {
   assert.ok(patched.includes('new window.__CHA__._WebSocket('), 'v16 WebSocket routed through tagged isolation wrapper');
   assert.ok(patched.includes('window.__CHA__._removeItem('), 'v16 localStorage.removeItem routed through tagged isolation wrapper');
   assert.ok(!patched.includes('.window.__CHA__'), 'no malformed member rewrite in v16');
+  assert.equal(patched.split('window.__CHA__?._shouldBlockAds').length - 1, 1);
   const mod = new vm.SourceTextModule(patched, { identifier: 'patched-game-v16.js' });
   assert.ok(mod.dependencySpecifiers.every(s => s.startsWith('https://')), `v16 static deps absolute: ${mod.dependencySpecifiers}`);
-  console.log('  [PASS] V16 game-CawJtTLp.js (Chapter 4 Handheld Future): 64/64 symbols extracted, static imports absolute, 0 syntax errors');
+  console.log(`  [PASS] V16 game-CawJtTLp.js: ${Object.values(symbols).filter(Boolean).length} symbols, static imports absolute, 0 syntax errors`);
 }
 
 if (v15IndexPath && fs.existsSync(v15IndexPath) && fs.existsSync(v15GamePath)) {
@@ -501,8 +513,10 @@ if (newIndexPath && fs.existsSync(newIndexPath) && fs.existsSync(newGamePath)) {
   console.log(
     '  [PASS] NEW game-ButFJBCY.js: 35/35 symbols extracted, static+dynamic imports absolute, 0 syntax errors'
   );
-} else {
+} else if (!bundleDir) {
   console.log('  [SKIP] set CRABHOOK_BUNDLE_DIR to verify live split bundles');
+} else {
+  console.log('  [SKIP] legacy index-new.js / game-new.js not supplied');
 }
 
 if (oldIndexPath && fs.existsSync(oldIndexPath)) {
