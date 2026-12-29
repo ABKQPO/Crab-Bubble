@@ -264,6 +264,7 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     ['b-down-all', false],
   ])
     el(id).onclick = () => note('ownedMsg', () => ex().deckChange(null, up), up ? msg('ui.all_cards_upgraded') : msg('ui.all_upgrades_reverted'));
+  el('redeal').onclick = () => note('cardMsg', () => ex().redeal(), msg('ui.hand_redrawn'));
   function tick() {
     if (document.hidden || host.hidden || !cfg.menuOpen || cfg.menuCollapsed) return;
     const tab = cfg.activeTab;

@@ -217,6 +217,26 @@ export function createActions(
       throw err;
     }
   }
+  function redeal() {
+    const { b } = checkedBattle(),
+      n = Math.min(b.hand.length || 5, 10, b.draw_.length + b.discard.length);
+    if (!n) throw Error(msg('ui.no_cards_left_to_draw'));
+    const silent = b.silent,
+      old = [b.hand, b.draw_, b.discard].map(p => p.slice());
+    try {
+      b.silent = true;
+      const out = b.hand.splice(0, n);
+      b.draw(n);
+      if (b.hand.length !== Math.max(n, old[0].length)) throw Error(msg('ui.could_not_redraw_your_hand'));
+      b.discard.push(...out);
+      repaint();
+    } catch (e) {
+      [b.hand, b.draw_, b.discard].forEach((a, i) => a.splice(0, a.length, ...old[i]));
+      throw e;
+    } finally {
+      b.silent = silent;
+    }
+  }
   function describeCard(card) {
     if (!CARDS?.[card.id] || typeof S.describeCard !== 'function') return;
     try {
@@ -239,6 +259,7 @@ export function createActions(
     previewFace,
     deckRows,
     deckChange,
+    redeal,
     info: id => CARDS?.[id],
   };
 

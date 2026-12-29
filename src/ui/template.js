@@ -69,7 +69,7 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
           <button class="btn" id="b-card-hand">${text('ui.add_to_hand')}</button>
           <button class="btn" id="b-card-deck">${text('ui.add_to_deck')}</button>
         </div>
-        <div id="cardMsg" role="status"></div>
+        <button class="btn" id="redeal">${text('ui.redraw_hand')}</button><div id="cardMsg" role="status"></div>
 
         <div class="sep">${text('ui.relics')}</div>
         <select id="relic-sel"></select>
