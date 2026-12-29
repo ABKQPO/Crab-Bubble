@@ -369,11 +369,13 @@ export function createActions(
       hints.push(['order', w.map.order.slice(w.oa?.length || 0)]);
     }
     if (map && r.area === 5) hints.push(w.gray ? 'groupB' : 'groupA');
+    const pass = map && r.area === 3 && !w.gates?.qr && Number.isInteger(w.code) && Number.isInteger(w.turn);
     return {
       ch4: true,
       hints,
       battle: !!b,
       clear: !!(b?.ch4 && ui.length && !busy && !b.acting && b.freeUi && STATE.bv.pump),
+      steps: pass ? Math.max(0, 30 - w.turn + w.code) : null,
     };
   }
   function clearMobile() {
@@ -382,9 +384,24 @@ export function createActions(
     b.freeUi();
     view.pump();
   }
+  function renewPass() {
+    if (chapterInfo().steps == null) throw Error(msg('ui.pick_up_a_visitor_pass_first'));
+    const w = STATE.world.s,
+      old = w.code;
+    try {
+      w.code = w.turn;
+      STATE.wv.sync?.();
+      hud?.();
+      saveRun?.();
+    } catch (e) {
+      w.code = old;
+      throw e;
+    }
+  }
   const extended = {
     chapterInfo,
     clearMobile,
+    renewPass,
     scene,
     statusInfo,
     statusKeys: () => Object.keys(S.statusDefs || {}),

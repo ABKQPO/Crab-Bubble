@@ -421,7 +421,7 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     el('set-' + k).onclick = set;
     watch('val-' + k, set);
   }
-  for (const id of ['clearMobile']) el(id).onclick = () => note('valueMsg', () => ex()[id](), msg('ui.done'));
+  for (const id of ['renewPass', 'clearMobile']) el(id).onclick = () => note('valueMsg', () => ex()[id](), msg('ui.done'));
   function chapterHint(id, game) {
     if (id === 'captcha') {
       const card = ex().describeCard?.({ id: 'dirty_verify', up: false });
@@ -439,12 +439,14 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
       key = hookLocale() + JSON.stringify(info);
     if (key === chapterStamp) return;
     chapterStamp = key;
-    const { ch4, hints = [], known, battle, clear } = info;
-    el('chapterExtra').hidden = known == null && !battle && !hints.length;
+    const { ch4, hints = [], known, battle, clear, steps } = info;
+    el('chapterExtra').hidden = known == null && !battle && steps == null && !hints.length;
     const game = api()?.getGameText?.();
     el('chapterName').textContent = chapterLabel(game, ch4 ? 'four' : 'hard');
     el('clearMobile').hidden = !battle;
     el('clearMobile').disabled = !clear;
+    el('renewPass').hidden = steps == null;
+    el('renewPass').disabled = steps === 30;
     const lines = hints.map(hint => {
       if (typeof hint === 'string') return [chapterHint(hint, game)];
       const [id, value] = hint;
@@ -456,6 +458,7 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
       return [chapterHint(id, game), detail];
     });
     if (known != null) lines.push([msg('ui.terms_learned'), known]);
+    if (steps != null) lines.push([msg('ui.steps_left_on_pass'), steps]);
     const target = el('chapterHint');
     target.replaceChildren();
     for (const line of lines) {

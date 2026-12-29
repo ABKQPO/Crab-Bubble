@@ -99,6 +99,7 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
           <div class="sep" id="chapterName"></div>
           <div id="chapterHint" style="white-space:pre-line;line-height:1.45;margin-bottom:6px"></div>
           <button class="btn" id="clearMobile">${text('ui.clear_ui_disruptions')}</button>
+          <button class="btn" id="renewPass">${text('ui.renew_pass_to_30_steps')}</button>
         </div><div id="valueMsg" role="status"></div><div class="sep">${text('ui.map_exploration')}</div>
         <label class="chk"><input type="checkbox" data-c="freezeFoes"><span>${text('ui.freeze_enemies')}</span></label>
         <label class="chk"><input type="checkbox" data-c="infLight"><span>${text('ui.infinite_flashlight_charge')}</span></label>
