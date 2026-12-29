@@ -308,6 +308,9 @@ export const ensureQuickHooked = bv => {
 };
 
 export function installHooks(H, S) {
+  const shouldBlockAds = () => isCheatEnabled(H, S, 'noAds');
+  H._shouldBlockAds = shouldBlockAds;
+
   const {
     BattleEngine,
     BattleView,
@@ -484,6 +487,17 @@ export function installHooks(H, S) {
       };
     }
 
+    // A shake charges Compute (or HP) before it queues the full-screen ad.
+    // Stop the trigger itself without removing gyro or unrelated debuffs.
+    if (typeof bp.shake === 'function') {
+      const origShake = bp.shake;
+      bp.shake = function (...args) {
+        // Pre-1.8 upstream configurations used noPopups for shake ads.
+        if (!('noAds' in H.cfg) && isCheatEnabled(H, S, 'noPopups')) return;
+        if (this.ch4 && !this.far && shouldBlockAds()) return false;
+        return origShake.apply(this, args);
+      };
+    }
     if (bp.popups) {
       const origPopups = bp.popups;
       bp.popups = function (...args) {
@@ -492,13 +506,6 @@ export function installHooks(H, S) {
       };
     }
 
-    if (bp.shake) {
-      const origShake = bp.shake;
-      bp.shake = function (...args) {
-        if (isCheatEnabled(H, S, 'noPopups')) return;
-        return origShake.apply(this, args);
-      };
-    }
 
     if (bp.add) {
       const origAdd = bp.add;
@@ -615,6 +622,10 @@ export function installHooks(H, S) {
   if (BattleView?.prototype?.show) {
     const origShow = BattleView.prototype.show;
     BattleView.prototype.show = function (ev, ...rest) {
+      // The toggle may have changed while a previously emitted ad was queued.
+      if (ev?.type === 'ad' && this.b?.ch4 && !this.b.far && shouldBlockAds()) {
+        return Promise.resolve();
+      }
       if (ev && !ev._chaTracked) {
         trackBattleEvent(this, ev, CARDS);
       }

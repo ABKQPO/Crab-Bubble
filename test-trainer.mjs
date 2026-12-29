@@ -15,6 +15,7 @@ const SUITES = [
   { id: '05f-auto-ch4', load: () => import('./tests/05f-auto-ch4.mjs') },
   { id: '06-advisor', load: () => import('./tests/06-advisor.mjs') },
   { id: '07-coop', load: () => import('./tests/07-coop.mjs') },
+  { id: '08-overlay', load: () => import('./tests/08-overlay.mjs') },
 ];
 
 const filters = process.argv.slice(2).map(s => s.toLowerCase()).filter(Boolean);

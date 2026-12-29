@@ -29,6 +29,7 @@ export const DEFAULT_CFG = {
   oneShot: false,
   infEnergy: false,
   dmgMult: 1,
+  noAds: false,
   noPopups: false,
   noJunk: false,
   // Deck
@@ -59,6 +60,10 @@ export function loadCfg() {
   try {
     const saved = JSON.parse(localStorage.getItem(CFG_KEY) || '{}');
     if (saved && typeof saved === 'object') {
+      // Keep the preference from the earlier shake-only control.
+      if (typeof saved.noAds !== 'boolean' && typeof saved.noShake === 'boolean') {
+        out.noAds = saved.noShake;
+      }
       for (const k of Object.keys(DEFAULT_CFG)) {
         if (typeof saved[k] === typeof DEFAULT_CFG[k]) out[k] = saved[k];
       }
