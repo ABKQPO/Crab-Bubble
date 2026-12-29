@@ -9,6 +9,7 @@ import { matchByPrefix, matchChoiceId, getMatchers, matchForgePromptId, extractB
 import { formatAdvice } from '../src/ui/advice.js';
 import { renderOverlayHtml } from '../src/ui/template.js';
 
+const { version } = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const params = text => (text.match(/\{\w+\}/g) || []).sort();
 
 export async function run() {
@@ -32,16 +33,17 @@ export async function run() {
       assert.doesNotMatch(key, /^(?:game|card|card_type|effect|relic|dialogue|choice|bug|forge|rule|perk|service|summary)\./);
       assert.doesNotMatch(key, /^(?:ui\.(?:chapter_|ch_\d|ops_)|save\.chapter|zone\.(?:deck|draw|discard|exhaust)$)/);
     }
-    const markup = renderOverlayHtml('', '1.8.0', key => {
+    const appName = locale === 'en_US' ? 'Crab-Bubble' : '蟹泡';
+    const markup = renderOverlayHtml('', version, key => {
       assert.ok(dict[key], key);
       return msg(key);
     });
-    assert.equal(dict['ui.app_name'], 'Crab-Bubble', locale);
-    assert.ok(markup.includes('id="tt">Crab-Bubble v1.8.0</span>'), locale);
-    assert.ok(markup.includes('id="wm" title="Crab-Bubble v1.8.0"'), locale);
+    assert.equal(dict['ui.app_name'], appName, locale);
+    assert.ok(markup.includes(`id="tt">${appName} v${version}</span>`), locale);
+    assert.ok(markup.includes(`id="wm" title="${appName} v${version}"`), locale);
     assert.ok(markup.includes(`aria-label="${dict['ui.open_panel']}"`), locale);
     for (const key of ['language.menu', 'ui.open_panel', 'ui.opened']) {
-      assert.ok(dict[key].includes('Crab-Bubble'), locale + ' ' + key);
+      assert.ok(dict[key].includes(appName), locale + ' ' + key);
     }
     assert.ok(markup.includes(dict['ui.no_ads']));
     if (locale === 'en_US') assert.doesNotMatch(markup, /\p{Script=Han}/u);

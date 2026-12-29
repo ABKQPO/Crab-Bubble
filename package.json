@@ -2,7 +2,7 @@
   "name": "crab-bubble",
   "displayName": "Crab-Bubble",
   "homepage": "https://github.com/ABKQPO/Crab-Bubble",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "private": true,
   "type": "module",
   "description": "Multilingual trainer for Fishing Crab Adventure (https://cubk.cn/rust-adventure/)",

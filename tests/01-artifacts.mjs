@@ -73,21 +73,26 @@ assert.equal(pkg.displayName, 'Crab-Bubble');
 assert.equal(pkg.name, pkg.displayName.toLowerCase());
 assert.equal(pkg.homepage, 'https://github.com/ABKQPO/Crab-Bubble');
 const metadata = new Map(Array.from(userscript.matchAll(/^\/\/ @(\S+) +(.+)$/gm), m => [m[1], m[2]]));
-for (const field of ['name', 'name:en', 'name:zh-CN', 'name:zh-TW', 'name:zh-HK']) {
+for (const field of ['name', 'name:en']) {
   assert.equal(metadata.get(field), pkg.displayName, 'userscript @' + field);
+}
+for (const tag of ['zh', 'zh-CN', 'zh-TW', 'zh-HK', 'zh-Hans', 'zh-Hant']) {
+  assert.equal(metadata.get('name:' + tag), '蟹泡', 'userscript @name:' + tag);
 }
 for (const field of ['namespace', 'homepageURL']) assert.equal(metadata.get(field), pkg.homepage);
 for (const field of ['downloadURL', 'updateURL']) {
   assert.equal(metadata.get(field), `${pkg.homepage}/releases/latest/download/${pkg.displayName}.user.js`);
 }
-assert.ok(userscript.includes('@match        https://cubk.cn/rust-adventure/*'), 'userscript @match');
+assert.deepEqual([...userscript.matchAll(/^\/\/ @match +(.+)$/gm)].map(m => m[1]), [
+  'https://cubk.cn/rust-adventure', 'https://cubk.cn/rust-adventure/*',
+]);
 assert.ok(userscript.includes('@run-at       document-start'), 'userscript @run-at document-start');
 assert.ok(userscript.includes(`@version      ${pkg.version}`), 'userscript @version matches package.json');
 assert.ok(readable.includes(`version: "${pkg.version}"`), 'readable bundle injects package.json version');
 assert.ok(minified.includes(`version:"${pkg.version}"`), 'minified bundle injects package.json version');
 const overlayHtml = renderOverlayHtml('', pkg.version);
 assert.ok(
-  overlayHtml.includes(`id="tt">Crab-Bubble v${pkg.version}</span>`),
+  overlayHtml.includes(`id="tt">蟹泡 v${pkg.version}</span>`),
   'overlay template header displays version'
 );
 assert.ok(overlayHtml.includes('id="boss-sel"'), 'overlay contains the live boss picker');
@@ -122,7 +127,7 @@ assert.ok(
   'overlay skips background-tab refresh ticks and refreshes on visibilitychange'
 );
 assert.ok(
-  overlayHtml.includes(`id="wm" title="Crab-Bubble v${pkg.version}"`),
+  overlayHtml.includes(`id="wm" title="蟹泡 v${pkg.version}"`),
   'watermark renders version tag from package.json'
 );
 assert.ok(bookmarklet.startsWith('javascript:void('), 'bookmarklet prefix');

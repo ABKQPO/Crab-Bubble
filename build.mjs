@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { build, transform } from 'esbuild';
+import { catalogs, tags } from './src/lang/index.js';
 
 const pkg = JSON.parse(fs.readFileSync('./package.json', 'utf8'));
 const { displayName, homepage } = pkg;
@@ -21,8 +22,7 @@ function writeArtifact(suffix, contents) {
 const compactLanguages = {
   name: 'compact-languages',
   setup(b) {
-    const read = file => JSON.parse(fs.readFileSync(path.join('src/lang', file + '.json'), 'utf8'));
-    const tables = { zh_CN: read('zh_CN'), zh_TW: read('zh_TW'), zh_HK: read('zh_HK'), en_US: read('en_US') };
+    const tables = catalogs;
     const keys = Object.keys(tables.zh_CN);
     const pack = values => {
       const sep = ['|', '\t', '\0'].find(c => values.every(v => !v.includes(c)));
@@ -118,21 +118,24 @@ writeArtifact('min.js', minBundle + '\n');
 
 // 3. Userscript (Tampermonkey / Violentmonkey / ScriptCat / Safari Userscripts / Via)
 const download = `${homepage}/releases/latest/download/${displayName}.user.js`;
+const nameLocales = { ...tags, zh: 'zh_CN', 'zh-Hans': 'zh_CN', 'zh-Hant': 'zh_TW' };
+const localizedNames = Object.entries(nameLocales)
+  .map(([lang, locale]) => `// ${('@name:' + lang).padEnd(14)}${catalogs[locale]['ui.app_name']}`)
+  .join('\n');
 const userscriptHeader = `// ==UserScript==
 // @name         ${displayName}
-// @name:en      ${displayName}
-// @name:zh-CN   ${displayName}
-// @name:zh-TW   ${displayName}
-// @name:zh-HK   ${displayName}
+${localizedNames}
 // @namespace    ${homepage}
 // @version      ${pkg.version}
 // @description  ${pkg.description}
+// @description:zh     《钓蟹大冒险》多语言游戏修改器
 // @description:zh-CN  《钓蟹大冒险》多语言游戏修改器
 // @description:zh-TW  《釣蟹大冒險》多語言遊戲修改器
 // @description:zh-HK  《釣蟹大冒險》多語言遊戲修改器
 // @homepageURL  ${homepage}
 // @downloadURL  ${download}
 // @updateURL    ${download}
+// @match        https://cubk.cn/rust-adventure
 // @match        https://cubk.cn/rust-adventure/*
 // @run-at       document-start
 // @grant        none

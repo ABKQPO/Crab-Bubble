@@ -67,5 +67,5 @@ import { mountOverlay } from './ui/overlay.js';
 
   hack._loading = false;
   hack._mounted = true;
-  console.log(`[Crab-Bubble] v${__APP_VERSION__} loaded.`);
+  console.log(`[${msg('ui.app_name')}] v${__APP_VERSION__} loaded.`);
 })();
