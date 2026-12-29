@@ -241,17 +241,16 @@ export function createActions(
 
     getRelics: () =>
       RELICS
-        ? Object.keys(RELICS).map(id => ({
-            id,
-            name:
-              RELICS[id]?.name ||
-              (RELIC_TEXT?.[id] && RELIC_TEXT[id][0]) ||
-              (RELIC_TEXT2?.[id] && RELIC_TEXT2[id][0]) ||
-              (RELIC_TEXT3?.[id] && RELIC_TEXT3[id][0]) ||
-              (RELIC_TEXT4?.[id] && RELIC_TEXT4[id][0]) ||
+        ? Object.keys(RELICS).map(id => {
+            const def = RELICS[id];
+            const entry = RELIC_TEXT?.[id] || RELIC_TEXT2?.[id] || RELIC_TEXT3?.[id] || RELIC_TEXT4?.[id];
+            return {
               id,
-            rarity: RELICS[id].rarity || 'common',
-          }))
+              name: def.name || entry?.[0] || id,
+              text: typeof def.text === 'string' ? def.text : entry?.[1] || '',
+              rarity: def.rarity || 'common',
+            };
+          })
         : [],
 
     getShopStock() {

@@ -261,6 +261,7 @@ console.log('\n=== 3. Functional Bridge Hooks & Auto-Resume Verification ===');
 
   mockSymbols.LOCALE_TR = value => 'native:' + value;
   mockSymbols.UI_TEXT = { chapters: { one: { line: 'Test chapter' } }, enemyName: id => 'Enemy ' + id };
+  RELIC_TEXT4.r4_keycap[1] = 'Live relic description';
   attachCrabHookBridge(mockH, mockSymbols, env);
   assert.ok(boundApi, 'bridge bound cleanly');
   assert.equal(boundApi.getLocaleTranslator()('test'), 'native:test');
@@ -269,6 +270,7 @@ console.log('\n=== 3. Functional Bridge Hooks & Auto-Resume Verification ===');
   assert.equal(labels.chapters, mockSymbols.UI_TEXT.chapters);
   assert.equal(labels.enemyName('react'), 'Enemy react');
   assert.equal(labels.codex.one, mockSymbols.CODEX_LIST);
+  assert.equal(boundApi.getRelics().find(r => r.id === 'r4_keycap').text, 'Live relic description');
 
   // Check battle hooks
   assert.equal(battle.cost({ id: 'println' }), 0, 'infEnergy makes card cost 0');
