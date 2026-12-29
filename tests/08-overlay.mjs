@@ -3,6 +3,7 @@ import vm from 'node:vm';
 import { patchGameCode } from '../src/loader/patcher.js';
 import { DEFAULT_CFG, loadCfg, saveCfg, PROTECT_KEYS } from '../src/config.js';
 import { installHooks } from '../src/runtime/hooks.js';
+import { beginResize, panelSize } from '../src/ui/gestures.js';
 import { msgAt } from '../src/lang/index.js';
 
 function testSettings() {
@@ -19,11 +20,16 @@ function testSettings() {
   });
   try {
     assert.equal(loadCfg().noAds, false);
+    assert.equal(loadCfg().menuWidth, 0);
+    assert.equal(loadCfg().menuHeight, 0);
     data = '{"noShake":true,"noJunk":true}';
     const cfg = loadCfg();
     assert.equal(cfg.noAds, true);
     cfg.noAds = false;
+    Object.assign(cfg, panelSize(450, 315));
     saveCfg(cfg);
+    assert.equal(loadCfg().menuWidth, 450);
+    assert.equal(loadCfg().menuHeight, 315);
     assert.equal(loadCfg().noAds, false);
     assert.equal(loadCfg().noJunk, true);
     assert.equal('noShake' in JSON.parse(data), false);
@@ -33,6 +39,37 @@ function testSettings() {
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
     else delete globalThis.localStorage;
   }
+}
+
+function testResizeFrames() {
+  const frames = new Map(), calls = [];
+  let id = 0;
+  const viewport = { innerWidth: 800, innerHeight: 600, cancelAnimationFrame: key => frames.delete(key) };
+  const panel = {
+    ownerDocument: { defaultView: viewport },
+    offsetWidth: 400, offsetHeight: 300, offsetLeft: 80, offsetTop: 60,
+  };
+  const frame = fn => {
+    frames.set(++id, fn);
+    return id;
+  };
+  const start = () => beginResize(panel, frame, (size, commit) => calls.push([size, commit]));
+  const drag = start();
+  for (let i = 1; i <= 100; i++) drag.move(i, i);
+  assert.equal(frames.size, 1);
+  assert.equal(calls.length, 0);
+  frames.get(id)();
+  frames.delete(id);
+  assert.deepEqual(calls.pop(), [{ menuWidth: 500, menuHeight: 400 }, false]);
+  drag.move(150, 125);
+  drag.finish(500, 400);
+  assert.equal(frames.size, 0, 'release cancels the pending frame');
+  assert.deepEqual(calls.pop(), [{ menuWidth: 714, menuHeight: 534 }, true]);
+  const interrupted = start();
+  interrupted.move(-180, -100);
+  interrupted.finish();
+  assert.equal(frames.size, 0);
+  assert.deepEqual(calls, [[{ menuWidth: 340, menuHeight: 240 }, true]]);
 }
 
 async function testAdRules() {
@@ -159,8 +196,12 @@ async function testVendingAds() {
 
 export async function run() {
   console.log('\n=== 8. Overlay, locale data and ad rules ===');
+  assert.deepEqual(panelSize(-10, 95), { menuWidth: 340, menuHeight: 240 });
+  assert.deepEqual(panelSize(390.6, 901, 420, 550), { menuWidth: 391, menuHeight: 550 });
+  assert.deepEqual(panelSize(912, 320, 510, 700), { menuWidth: 510, menuHeight: 320 });
   assert.equal(msgAt('ui.no_ads', 'en_US'), 'No Ads');
   testSettings();
+  testResizeFrames();
   await testAdRules();
   await testVendingAds();
 }
