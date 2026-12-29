@@ -346,7 +346,45 @@ export function createActions(
     if (!src) return;
     return S.renderFace({ ...src, playable: true, slop: 0, pad: [], text: src.plain || src.text });
   }
+  function chapterInfo() {
+    const r = STATE?.run;
+    if (!r || !local()) return {};
+    const { b, busy } = scene();
+    if (r.ch === 1 && r.hard) return { known: Object.keys(r.hard.known || {}).filter(k => r.hard.known[k]).length };
+    if (r.ch !== 4) return {};
+    const w = STATE.world?.s,
+      s = b?.player?.st || {},
+      hints = [];
+    const ui = ['cage', 'gyro', 'fold', 'perm'].filter(k => s[k]);
+    for (const k of [...ui, 'g_same', 'g_many', 'g_pay']) if (s[k]) hints.push(k);
+    if (b?.hand?.some(c => c.id === 'dirty_verify')) hints.push('captcha');
+    for (const e of b?.enemies || []) {
+      if (!e.alive) continue;
+      if (e.st?.bp && !e.hitBp) hints.push(['bp', e.st.bp]);
+      if (e.st?.build) hints.push(['build', e.st.build + '%']);
+      if (e.st?.slip) hints.push(['slip', e.pend ?? e.st.slip], ['due', Math.max(0, e.due - b.turn)]);
+    }
+    const map = !STATE.bv && STATE.wv && w?.map?.ch === 4;
+    if (map && r.area === 4 && !w.oaDone && Array.isArray(w.map.order)) {
+      hints.push(['order', w.map.order.slice(w.oa?.length || 0)]);
+    }
+    if (map && r.area === 5) hints.push(w.gray ? 'groupB' : 'groupA');
+    return {
+      ch4: true,
+      hints,
+      battle: !!b,
+      clear: !!(b?.ch4 && ui.length && !busy && !b.acting && b.freeUi && STATE.bv.pump),
+    };
+  }
+  function clearMobile() {
+    const { view, b } = checkedBattle();
+    if (!chapterInfo().clear) throw Error(msg('ui.error.interference'));
+    b.freeUi();
+    view.pump();
+  }
   const extended = {
+    chapterInfo,
+    clearMobile,
     scene,
     statusInfo,
     statusKeys: () => Object.keys(S.statusDefs || {}),
@@ -662,6 +700,7 @@ export function createActions(
       if (isOnlineMode(S)) return false;
       if (!STATE?.bv?.b) return false;
       const b = STATE.bv.b;
+      if (b.ch4 && chapterInfo().clear) clearMobile();
       b.popupCount = 0;
       for (const k of [
         'weak', 'vuln', 'forget', 'owe', 'slow',

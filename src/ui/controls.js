@@ -421,6 +421,55 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     el('set-' + k).onclick = set;
     watch('val-' + k, set);
   }
+  for (const id of ['clearMobile']) el(id).onclick = () => note('valueMsg', () => ex()[id](), msg('ui.done'));
+  function chapterHint(id, game) {
+    if (id === 'captcha') {
+      const card = ex().describeCard?.({ id: 'dirty_verify', up: false });
+      return plain(card?.plain || card?.text) || game?.cardName?.('dirty_verify') || id;
+    }
+    if (id === 'due') return msg('ui.turns_left');
+    if (id === 'order') return game?.oa?.hint || id;
+    if (id === 'groupA' || id === 'groupB') return game?.gray?.[id === 'groupA' ? 'a' : 'b'] || id;
+    if (id.startsWith('g_')) return ex().statusInfo(id, 1)?.[1] || statusName(id);
+    return statusName(id);
+  }
+  let chapterStamp;
+  function chapterPanel() {
+    const info = ex().chapterInfo(),
+      key = hookLocale() + JSON.stringify(info);
+    if (key === chapterStamp) return;
+    chapterStamp = key;
+    const { ch4, hints = [], known, battle, clear } = info;
+    el('chapterExtra').hidden = known == null && !battle && !hints.length;
+    const game = api()?.getGameText?.();
+    el('chapterName').textContent = chapterLabel(game, ch4 ? 'four' : 'hard');
+    el('clearMobile').hidden = !battle;
+    el('clearMobile').disabled = !clear;
+    const lines = hints.map(hint => {
+      if (typeof hint === 'string') return [chapterHint(hint, game)];
+      const [id, value] = hint;
+      if (id === 'bp') {
+        const description = ex().statusInfo(id, value)?.[1];
+        if (description) return [plain(description)];
+      }
+      const detail = id === 'order' ? value.map(i => game?.oa?.name?.[i] || i).join(' → ') : value;
+      return [chapterHint(id, game), detail];
+    });
+    if (known != null) lines.push([msg('ui.terms_learned'), known]);
+    const target = el('chapterHint');
+    target.replaceChildren();
+    for (const line of lines) {
+      const row = document.createElement('div');
+      for (const [i, l] of line.entries()) {
+        if (i) row.append(' · ');
+        for (const [j, p] of String(l).split(' → ').entries()) {
+          if (j) row.append(' → ');
+          row.append(document.createTextNode(p));
+        }
+      }
+      target.append(row);
+    }
+  }
   let prevScene;
   function tick() {
     if (document.hidden || host.hidden || !cfg.menuOpen || cfg.menuCollapsed) return;
@@ -435,6 +484,7 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
       for (const k of ['energy', 'maxEnergy', 'tabs', 'light', 'tickets', 'levers']) clean('val-' + k);
     }
     if (tab === 'run') {
+      chapterPanel();
       for (const [k, n] of Object.entries({
         energy: b?.energy,
         maxEnergy: b?.maxEnergy,
