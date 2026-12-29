@@ -371,6 +371,26 @@ export function mountOverlay({ hack, cfg, saveCfg, getApi, styleCss, version = '
       { duration: 180, easing: ease },
     );
   });
+  const vanish = e => {
+    if (e.key !== 'F8' && e.code !== 'F8') return;
+    if (e.repeat) return;
+    e.preventDefault();
+    resetTouch();
+    closePicker();
+    aux.hide();
+    host.hidden = !host.hidden;
+    if (host.hidden) updateStatus(null);
+    else {
+      place();
+      refreshHud();
+      aux.tick();
+    }
+  };
+  window.addEventListener('keydown', vanish, true);
+  try {
+    if (parent !== window && parent.location.origin === location.origin)
+      parent.addEventListener('keydown', vanish, true);
+  } catch {}
   mobBtn.addEventListener('pointerdown', e => {
     if (e.pointerType !== 'mouse' || e.button !== 0) return;
     raised = false;
