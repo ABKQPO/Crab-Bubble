@@ -4,6 +4,8 @@ import path from 'node:path';
 import vm from 'node:vm';
 import zlib from 'node:zlib';
 
+import { bossGroups } from '../src/ui/language.js';
+import art from '../src/ui/pick-art.json' with { type: 'json' };
 import { renderOverlayHtml } from '../src/ui/template.js';
 
 const distDir = path.resolve('./dist');
@@ -74,21 +76,42 @@ assert.ok(readable.includes(`version: "${pkg.version}"`), 'readable bundle injec
 assert.ok(minified.includes(`version:"${pkg.version}"`), 'minified bundle injects package.json version');
 const overlayHtml = renderOverlayHtml('', pkg.version);
 assert.ok(
-  overlayHtml.includes(`CrabHook Adventure v${pkg.version} [INS]`),
+  overlayHtml.includes(`钓蟹大冒险 · 冒险助手 v${pkg.version}`),
   'overlay template header displays version'
 );
-for (const opsBoss of ['faith', 'captain', 'lawyer', 'purge']) {
-  assert.ok(
-    overlayHtml.includes(`value="${opsBoss}"`),
-    `overlay template includes Ch3 Ops boss option: ${opsBoss}`
-  );
+assert.ok(overlayHtml.includes('id="boss-sel"'), 'overlay contains the live boss picker');
+const bosses = bossGroups({
+  chapters: { ops: { line: 'Native Ops' } },
+  enemyName: id => 'Native ' + id,
+  purge: 'Native purge title',
+});
+assert.equal(new Set(bosses.flatMap(group => group.options.map(o => o.id))).size, 28);
+const fourth = bosses.find(g => g.label === 'four').options;
+assert.deepEqual(fourth.map(o => o.id), ['gradle', 'conductor', 'reviewer', 'frontend', 'leader', 'ceo', 'mech']);
+const icons = fourth.map(o => art['boss-sel'][o.id]);
+assert.equal(new Set(icons).size, fourth.length, 'each chapter four encounter has its own icon');
+assert.ok(!icons.includes(art['boss-sel'].alameda), 'Alameda has a separate portrait');
+const relicIcons = Object.values(art['relic-sel']);
+assert.equal(new Set(relicIcons).size, 59, 'all relics including chapter four have distinct icons');
+for (const icon of [...icons, art['boss-sel'].alameda, ...relicIcons]) {
+  assert.match(icon, /^data:image\/webp;base64,UklGR/);
+  const data = Buffer.from(icon.split(',')[1], 'base64');
+  assert.equal(data.toString('ascii', 8, 12), 'WEBP');
+  assert.equal(data.readUInt32LE(4) + 8, data.length);
+  assert.ok(userscript.includes(icon), 'icon is included in the userscript');
 }
+assert.deepEqual(bosses.find(g => g.label === 'Native Ops').options, [
+  { id: 'faith', name: 'Native faith' },
+  { id: 'captain', name: 'Native captain' },
+  { id: 'lawyer', name: 'Native lawyer' },
+  { id: 'purge', name: 'Native purge title' },
+]);
 assert.ok(
   readable.includes('if (document.hidden) return;') && /document\.addEventListener\(["']visibilitychange["']/.test(readable),
   'overlay skips background-tab refresh ticks and refreshes on visibilitychange'
 );
 assert.ok(
-  readable.includes('<b>CrabHook Adv${verTag}</b>'),
+  overlayHtml.includes(`id="wm" title="CrabHook Adventure v${pkg.version}"`),
   'watermark renders version tag from package.json'
 );
 assert.ok(bookmarklet.startsWith('javascript:void('), 'bookmarklet prefix');

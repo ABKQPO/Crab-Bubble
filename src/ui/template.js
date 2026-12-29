@@ -1,188 +1,168 @@
-// Shadow DOM Dear ImGui Default Dark overlay markup.
+import { msg } from '../lang/index.js';
 
-export function renderOverlayHtml(styleCss, version = '') {
+function htmlText(key) {
+  return msg(key).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
+}
+
+// Shadow DOM overlay markup.
+
+export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
   const verTag = version ? ` v${version}` : '';
   return `<style>${styleCss}</style>
   <div class="adv-layer" id="adv-layer"></div>
-  <div class="wm" id="wm"></div>
-  <button class="mob-btn" id="mob-btn">Menu</button>
-  <div class="win" id="win">
+  <div id="wm" title="CrabHook Adventure${verTag}" hidden></div>
+  <button class="mob-btn" id="mob-btn" aria-label="${text('ui.open_adventure_assistant')}"><img alt="" draggable="false" src="data:image/webp;base64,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"></button>
+  <aside role="tooltip" id="help" hidden></aside><div class="win" id="win">
     <div class="tb" id="tb">
-      <button class="ib" id="col" title="Collapse"><span class="tri"></span></button>
-      <span class="tt" id="tt">CrabHook Adventure${verTag} [INS]</span>
-      <button class="ib" id="cls" title="Hide">x</button>
+      <button class="ib" id="col" title="${text('ui.collapse')}"><span class="tri"></span></button>
+      <span class="tt" id="tt">${text('ui.crab_fishing_adventure_assistant')}${verTag}</span>
+      <button class="ib" id="cls" title="${text('ui.minimize')}">×</button>
     </div>
-    <div class="content">
-      <div class="coop-bar" id="coop-bar">CO-OP SAFE MODE | Cheats locked (AGI active)</div>
+    <div class="panelBody">
       <div class="tabs" id="tabs">
-        <button class="tab active" data-t="combat">Combat</button>
-        <button class="tab" data-t="deck">Deck</button>
-        <button class="tab" data-t="run">Run</button>
-        <button class="tab" data-t="agi">AGI</button>
-        <button class="tab" data-t="misc">Misc</button>
+        <button class="tab active" data-t="combat">${text('ui.combat')}</button>
+        <button class="tab" data-t="deck">${text('ui.add')}</button><button class="tab" data-t="library">${text('ui.deck')}</button>
+        <button class="tab" data-t="run">${text('ui.run')}</button>
+        <button class="tab" data-t="agi">${text('ui.advice')}</button>
+        <button class="tab" data-t="misc">${text('ui.settings')}</button>
       </div>
+      <div class="content">
+      <div class="coop-bar" id="coop-bar">${text('ui.coop.restriction')}</div>
 
       <div class="pane active" data-p="combat" data-solo="1">
-        <div class="sep">Modifiers</div>
+        <div class="sep">${text('ui.combat_rules')}</div>
         <div class="grid2">
-          <label class="chk"><input type="checkbox" data-c="godMode"><span>God Mode</span></label>
-          <label class="chk"><input type="checkbox" data-c="oneShot"><span>OneShot</span></label>
+          <label class="chk"><input type="checkbox" data-c="godMode"><span>${text('ui.god_mode')}</span></label>
+          <label class="chk"><input type="checkbox" data-c="oneShot"><span>${text('ui.one_hit_kill')}</span></label>
         </div>
         <div class="grid2">
-          <label class="chk"><input type="checkbox" data-c="noPopups"><span>No Popups</span></label>
-          <label class="chk"><input type="checkbox" data-c="noJunk"><span>No Junk Cards</span></label>
+          <label class="chk"><input type="checkbox" data-c="noPopups"><span>${text('ui.no_popups')}</span></label>
+          <label class="chk"><input type="checkbox" data-c="noJunk"><span>${text('ui.no_junk_cards')}</span></label>
         </div>
-        <label class="chk"><input type="checkbox" data-c="infEnergy"><span>Infinite Energy (0-Cost)</span></label>
+        <div class="grid2">
+          <label class="chk"><input type="checkbox" data-c="noAds"><span>${text('ui.no_ads')}</span></label>
+          <label class="chk" title="${text('ui.playing_cards_costs_no_compute')}"><input type="checkbox" data-c="infEnergy"><span>${text('ui.infinite_compute')}</span></label>
+        </div>
         <div class="sline">
           <div class="swrap"><input type="range" id="s-dmg" min="1" max="20" step="1"><span class="sval" id="v-dmg">1x</span></div>
-          <span>Damage Mult</span>
+          <span>${text('ui.damage_multiplier')}</span>
         </div>
 
-        <div class="sep">Actions</div>
+        <div class="sep">${text('ui.quick_actions')}</div>
         <div class="grid2">
-          <button class="btn" id="b-win">Instant Win</button>
-          <button class="btn" id="b-block">+999 Block</button>
+          <button class="btn" id="b-win">${text('ui.win_now')}</button>
+          <button class="btn" id="b-block">${text('ui.plus_999_block')}</button>
         </div>
         <div class="grid2">
-          <button class="btn" id="b-draw">Draw +3</button>
-          <button class="btn" id="b-en">+3 Energy</button>
+          <button class="btn" id="b-draw">${text('ui.draw_3_cards')}</button>
+          <button class="btn" id="b-en">${text('ui.plus_3_compute')}</button>
         </div>
-        <button class="btn" id="b-clear-fx">Clear Popups &amp; Debuffs</button>
+        <button class="btn" id="b-clear-fx">${text('ui.clear_pop_ups_debuffs')}</button>
       </div>
 
       <div class="pane" data-p="deck" data-solo="1">
-        <div class="sep">Cards</div>
-        <input type="text" id="card-filter" placeholder="Filter cards...">
-        <select id="card-sel"></select>
-        <label class="chk"><input type="checkbox" data-c="cardUpgraded"><span>Upgraded (+)</span></label>
+        <div class="sep">${text('ui.cards')}</div>
+        <input type="text" id="card-filter" placeholder="${text('ui.search_by_card_or_archetype')}">
+        <input type="hidden" id="card-sel"><div id="cardList" class="options"></div><button class="preview" data-help="card" id="cardPreview"></button>
+        <label class="chk"><input type="checkbox" data-c="cardUpgraded"><span>${text('ui.add_upgraded_version_plus')}</span></label>
         <div class="grid2">
-          <button class="btn" id="b-card-hand">Add to Hand</button>
-          <button class="btn" id="b-card-deck">Add to Deck</button>
+          <button class="btn" id="b-card-hand">${text('ui.add_to_hand')}</button>
+          <button class="btn" id="b-card-deck">${text('ui.add_to_deck')}</button>
         </div>
-        <div class="grid2">
-          <button class="btn" id="b-up-all">Upgrade All</button>
-          <button class="btn" id="b-purge">Purge Junk</button>
-        </div>
+        <div id="cardMsg" role="status"></div>
 
-        <div class="sep">Relics</div>
+        <div class="sep">${text('ui.relics')}</div>
         <select id="relic-sel"></select>
         <div class="grid2">
-          <button class="btn" id="b-add-relic">Add Relic</button>
-          <button class="btn" id="b-all-relics">Unlock All</button>
+          <button class="btn" id="b-add-relic">${text('ui.get_relic')}</button>
+          <button class="btn" id="b-all-relics">${text('ui.get_all_relics')}</button>
         </div>
       </div>
 
       <div class="pane" data-p="run" data-solo="1">
-        <div class="sep">Stats</div>
+        <div class="sep">${text('ui.run_stats')}</div>
         <div class="row">
-          <input type="number" id="in-hp" placeholder="HP" value="999">
-          <button class="btn" id="b-hp">Set</button>
-          <button class="btn" id="b-maxhp">Max</button>
-          <button class="btn" id="b-heal">Heal</button>
+          ${text('ui.hp')}<input type="number" id="in-hp" placeholder="${text('ui.hp')}" value="999">
+          <button class="btn" id="b-hp">${text('ui.set')}</button>
+          <button class="btn" id="b-maxhp">${text('ui.set_max')}</button>
+          <button class="btn" id="b-heal">${text('ui.full_heal')}</button>
         </div>
         <div class="row">
-          <input type="number" id="in-gold" placeholder="Gold" value="9999">
-          <button class="btn" id="b-gold">Set</button>
-          <button class="btn" id="b-g10k">+10K</button>
-          <button class="btn" id="b-g99k">99K</button>
+          ${text('ui.gold')}<input type="number" id="in-gold" placeholder="${text('ui.gold')}" value="9999">
+          <button class="btn" id="b-gold">${text('ui.set')}</button>
+          <button class="btn" id="b-g10k">${text('ui.plus_10_000')}</button>
+          <button class="btn" id="b-g99k">${text('ui.set_to_99_999')}</button>
         </div>
 
-        <div class="sep">Exploration</div>
-        <label class="chk"><input type="checkbox" data-c="freezeFoes"><span>Freeze Foes (No Aggro)</span></label>
-        <label class="chk"><input type="checkbox" data-c="infLight"><span>Infinite Flashlight</span></label>
+        <div id="valueMsg" role="status"></div><div class="sep">${text('ui.map_exploration')}</div>
+        <label class="chk"><input type="checkbox" data-c="freezeFoes"><span>${text('ui.freeze_enemies')}</span></label>
+        <label class="chk"><input type="checkbox" data-c="infLight"><span>${text('ui.infinite_flashlight_charge')}</span></label>
         <div class="grid2">
-          <button class="btn" id="b-map">Reveal Map</button>
-          <button class="btn" id="b-gates">Unlock Gates</button>
+          <button class="btn" id="b-map">${text('ui.reveal_map')}</button>
+          <button class="btn" id="b-gates">${text('ui.open_all_gates')}</button>
         </div>
-        <button class="btn" id="b-services">Reset Shops &amp; Events</button>
+        <button class="btn" id="b-services">${text('ui.reset_shops_events')}</button>
 
-        <div class="sep">Boss Fight</div>
+        <div class="sep">${text('ui.challenge_a_boss')}</div>
         <div class="row">
-          <select id="boss-sel">
-            <optgroup label="Chapter 1">
-              <option value="react">[Ch1] React</option>
-              <option value="kubernetes">[Ch1] Kubernetes</option>
-              <option value="archlinux">[Ch1] Arch Linux</option>
-              <option value="cplusplus">[Ch1] C++ Cheater</option>
-              <option value="unsafe">[Ch1] Omega (Unsafe)</option>
-            </optgroup>
-            <optgroup label="Chapter 2">
-              <option value="indie">[Ch2] Indie Dev</option>
-              <option value="viberust">[Ch2] Vibe Rust</option>
-              <option value="agent">[Ch2] AI Agent</option>
-              <option value="ultraman">[Ch2] Ultraman</option>
-              <option value="painter">[Ch2/Dark] Painter</option>
-            </optgroup>
-            <optgroup label="Chapter 3">
-              <option value="tsla">[Ch3] TSLA &amp; SPCX</option>
-              <option value="clawd">[Ch3] Clawd (400p)</option>
-              <option value="hotlist">[Ch3] Hotlist</option>
-              <option value="deepfake">[Ch3] Deepfake</option>
-              <option value="chief">[Ch3] Chief Editor</option>
-              <option value="alameda">[Ch3] Alameda (FTX Lab)</option>
-            </optgroup>
-            <optgroup label="Chapter 3 (Ops)">
-              <option value="faith">[Ops] Evangelist (Faith)</option>
-              <option value="captain">[Ops] Security Captain</option>
-              <option value="lawyer">[Ops] Legal Counsel</option>
-              <option value="purge">[Ops] Purge System</option>
-            </optgroup>
-            <optgroup label="Chapter 4">
-              <option value="gradle">[Ch4] Gradle</option>
-              <option value="conductor">[Ch4] Conductor</option>
-              <option value="reviewer">[Ch4] Reviewer</option>
-              <option value="frontend">[Ch4] Senior Frontend</option>
-              <option value="leader">[Ch4] Tech Leader</option>
-              <option value="ceo">[Ch4] CEO</option>
-              <option value="mech">[Ch4] Mecha Ultra Max</option>
-            </optgroup>
-            <optgroup label="Dark Mode">
-              <option value="madindie">[Dark] Mad Indie</option>
-            </optgroup>
-          </select>
-          <button class="btn" id="b-boss">Fight</button>
+          <select id="boss-sel"></select>
+          <button class="btn" id="b-boss">${text('ui.fight')}</button>
         </div>
       </div>
 
-      <div class="pane" data-p="agi">
-        <div class="sep">Battle</div>
-        <label class="chk"><input type="checkbox" data-c="agiBattle"><span>Play Advisor (Hints)</span></label>
-        <label class="chk"><input type="checkbox" data-c="autoBattle"><span>Auto Battle</span></label>
+<div class="pane" data-p="library" data-solo="1">
+ <div class="sep">${text('ui.deck_hand')}</div>
+ <input type="text" id="ownedQuery" placeholder="${text('ui.find_a_card')}">
+ <div class="grid2"><button class="btn" id="b-up-all">${text('ui.upgrade_all')}</button><button class="btn" id="b-down-all">${text('ui.downgrade_all')}</button></div>
+ <div id="owned"></div>
+ <button class="btn" id="b-purge">${text('ui.purge_junk_from_deck')}</button>
+ <div id="ownedMsg" role="status"></div>
+</div>
+<div class="pane" data-p="agi">
+        <div class="sep">${text('ui.combat_assist')}</div>
+        <label class="chk"><input type="checkbox" data-c="agiBattle"><span>${text('ui.suggest_plays')}</span></label>
+        <label class="chk"><input type="checkbox" data-c="autoBattle"><span>${text('ui.auto_battle')}</span></label>
 
-        <div class="sep">Deck Advisor</div>
-        <label class="chk"><input type="checkbox" data-c="agi"><span>Enable Advisor</span></label>
+        <div class="sep">${text('ui.deck_advice')}</div>
+        <label class="chk"><input type="checkbox" data-c="agi"><span>${text('ui.show_deck_advice')}</span></label>
         <div class="sub" id="agi-sub">
-          <label class="chk"><input type="checkbox" data-c="agiPick"><span>Card &amp; Relic Picks</span></label>
-          <label class="chk"><input type="checkbox" data-c="agiUpgrade"><span>Upgrade Cards</span></label>
-          <label class="chk"><input type="checkbox" data-c="agiRemove"><span>Remove &amp; Copy Cards</span></label>
+          <label class="chk"><input type="checkbox" data-c="agiPick"><span>${text('ui.card_relic_picks')}</span></label>
+          <label class="chk"><input type="checkbox" data-c="agiUpgrade"><span>${text('ui.upgrade_cards')}</span></label>
+          <label class="chk"><input type="checkbox" data-c="agiRemove"><span>${text('ui.remove_copy_cards')}</span></label>
         </div>
       </div>
 
       <div class="pane" data-p="misc">
-        <div class="sep">Visuals &amp; Speed</div>
+        <div class="sep">${text('ui.display_speed')}</div>
         <div class="sline" data-solo="1">
           <div class="swrap"><input type="range" id="s-spd" min="1" max="5" step="0.25"><span class="sval" id="v-spd">1.00x</span></div>
-          <span>Game Speed</span>
+          <span>${text('ui.game_speed')}</span>
         </div>
-        <label class="chk" data-solo="1"><input type="checkbox" data-c="noDarkness"><span>No Darkness (Fullbright)</span></label>
+        <label class="chk" data-solo="1"><input type="checkbox" data-c="noDarkness"><span>${text('ui.full_brightness_in_the_dark')}</span></label>
         <div class="grid2">
-          <label class="chk"><input type="checkbox" data-c="noVisualFx"><span>No Visual FX</span></label>
-          <label class="chk"><input type="checkbox" data-c="watermark"><span>Watermark</span></label>
+          <label class="chk"><input type="checkbox" data-c="noVisualFx"><span>${text('ui.disable_visual_effects')}</span></label>
+          <label class="chk"><input type="checkbox" data-c="watermark"><span>${text('ui.show_status_bar')}</span></label>
         </div>
+        <button class="btn" id="resetStatus">${text('ui.reset_status_position')}</button>
 
-        <div class="sep">Progression</div>
+        <div class="sep">${text('ui.progress')}</div>
         <div class="grid2" data-solo="1">
-          <button class="btn" id="b-codex">Unlock Codex</button>
-          <button class="btn" id="b-ach">Unlock Ach</button>
+          <button class="btn" id="b-codex">${text('ui.unlock_codex')}</button>
+          <button class="btn" id="b-ach">${text('ui.unlock_achievements')}</button>
         </div>
-        <button class="btn" id="b-endless" data-solo="1">Unlock All Modes</button>
+        <button class="btn" id="b-endless" data-solo="1">${text('ui.unlock_all_modes')}</button>
 
-        <div class="sep">Saves</div>
         <div class="grid2" data-solo="1">
-          <button class="btn warn" id="b-reset-run">Reset Run</button>
-          <button class="btn warn" id="b-reset-meta">Reset Meta</button>
+          <button class="btn warn" id="b-reset-run">${text('ui.erase_all_runs')}</button>
+          <button class="btn warn" id="b-reset-meta">${text('ui.erase_permanent_progress')}</button>
         </div>
       </div>
+      </div>
     </div>
+    <button id="resizeGrip" type="button" title="${text('ui.resize_panel')}" aria-label="${text('ui.resize_panel')}">
+      <svg viewBox="0 0 22 22" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+        <path d="M2 17 17 2 M9 17 17 9 M15 18 18 15"/>
+      </svg>
+    </button>
   </div>`;
 }

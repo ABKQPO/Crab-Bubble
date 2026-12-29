@@ -3,6 +3,7 @@ import vm from 'node:vm';
 import { patchGameCode } from '../src/loader/patcher.js';
 import { DEFAULT_CFG, loadCfg, saveCfg, PROTECT_KEYS } from '../src/config.js';
 import { installHooks } from '../src/runtime/hooks.js';
+import { renderOverlayHtml } from '../src/ui/template.js';
 import { beginResize, panelSize } from '../src/ui/gestures.js';
 import { statusPlacement } from '../src/ui/statusBar.js';
 import { msgAt } from '../src/lang/index.js';
@@ -220,9 +221,14 @@ async function testVendingAds() {
 
 export async function run() {
   console.log('\n=== 8. Overlay, locale data and ad rules ===');
+  const html = renderOverlayHtml('');
+  assert.match(html, /id="resizeGrip"[^>]+aria-label=/);
+  assert.match(html, /id="resetStatus">重置当前界面的状态栏位置/);
   assert.deepEqual(panelSize(-10, 95), { menuWidth: 340, menuHeight: 240 });
   assert.deepEqual(panelSize(390.6, 901, 420, 550), { menuWidth: 391, menuHeight: 550 });
   assert.deepEqual(panelSize(912, 320, 510, 700), { menuWidth: 510, menuHeight: 320 });
+  assert.equal(html.match(/data-c="noAds"/g)?.length, 1);
+  assert.match(html, /data-p="combat" data-solo="1"[^]*?data-c="noAds"><span>屏蔽广告<\/span>/);
   assert.equal(msgAt('ui.no_ads', 'en_US'), 'No Ads');
   testSettings();
   testStatusBar();
