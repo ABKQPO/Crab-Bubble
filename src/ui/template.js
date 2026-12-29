@@ -94,6 +94,7 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
           <button class="btn" id="b-g99k">${text('ui.set_to_99_999')}</button>
         </div>
 
+        <div class="row" hidden>${text('ui.current_compute')}<input type="number" id="val-energy" min="0"><button class="btn" id="set-energy">${text('ui.set')}</button></div><div class="row" hidden>${text('ui.base_compute')}<input type="number" id="val-maxEnergy" min="0"><button class="btn" id="set-maxEnergy">${text('ui.set')}</button></div><div class="row" hidden>${text('ui.autocomplete_uses')}<input type="number" id="val-tabs" min="0"><button class="btn" id="set-tabs">${text('ui.set')}</button></div><div class="row" hidden>${text('ui.flashlight_charge')}<input type="number" id="val-light" min="0"><button class="btn" id="set-light">${text('ui.set')}</button></div><div class="row" hidden>${text('ui.vouchers')}<input type="number" id="val-tickets" min="0"><button class="btn" id="set-tickets">${text('ui.set')}</button></div><div class="row" hidden>${text('ui.leverage_uses')}<input type="number" id="val-levers" min="0" max="999"><button class="btn" id="set-levers">${text('ui.set')}</button></div>
         <div id="valueMsg" role="status"></div><div class="sep">${text('ui.map_exploration')}</div>
         <label class="chk"><input type="checkbox" data-c="freezeFoes"><span>${text('ui.freeze_enemies')}</span></label>
         <label class="chk"><input type="checkbox" data-c="infLight"><span>${text('ui.infinite_flashlight_charge')}</span></label>

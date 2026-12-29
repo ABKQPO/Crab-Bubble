@@ -156,6 +156,29 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
       el(id).textContent = e.message || msg('ui.operation_failed');
     }
   };
+  const val = (id, n) => {
+    const a = el(id);
+    if (root.activeElement !== a && a.dataset.edited !== '1' && a.value !== String(n ?? '')) a.value = n ?? '';
+  };
+  const watch = (id, apply) => {
+    const a = el(id);
+    a.oninput = () => (a.dataset.edited = '1');
+    a.onfocus = () => a.select();
+    a.onkeydown = e => {
+      if (e.key === 'Enter') {
+        apply();
+        a.blur();
+      }
+      if (e.key === 'Escape') {
+        a.dataset.edited = '';
+        a.blur();
+      }
+    };
+  };
+  const clean = id => {
+    el(id).dataset.edited = '';
+    el(id).blur();
+  };
   const cardSelect = el('card-sel'), cardList = el('cardList'), cardFilter = el('card-filter');
   let cards = [], chosenCard;
   function cardPreview() {
@@ -265,11 +288,48 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
   ])
     el(id).onclick = () => note('ownedMsg', () => ex().deckChange(null, up), up ? msg('ui.all_cards_upgraded') : msg('ui.all_upgrades_reverted'));
   el('redeal').onclick = () => note('cardMsg', () => ex().redeal(), msg('ui.hand_redrawn'));
+  for (const k of ['energy', 'maxEnergy', 'tabs', 'light', 'tickets', 'levers']) {
+    const set = () =>
+      note(
+        'valueMsg',
+        () => {
+          ex()[['light', 'tickets'].includes(k) ? 'runValue' : 'combatValue'](k, el('val-' + k).valueAsNumber);
+          clean('val-' + k);
+        },
+        msg('ui.updated'),
+      );
+    el('set-' + k).onclick = set;
+    watch('val-' + k, set);
+  }
+  let prevScene;
   function tick() {
     if (document.hidden || host.hidden || !cfg.menuOpen || cfg.menuCollapsed) return;
     const tab = cfg.activeTab;
+    if (tab !== 'run' && tab !== 'effect' && tab !== 'library') return;
     if (!enabled()) return;
     if (tab === 'library') return owned();
+    const s = ex().scene(),
+      b = s.b;
+    if (prevScene !== b) {
+      prevScene = b;
+      for (const k of ['energy', 'maxEnergy', 'tabs', 'light', 'tickets', 'levers']) clean('val-' + k);
+    }
+    if (tab === 'run') {
+      for (const [k, n] of Object.entries({
+        energy: b?.energy,
+        maxEnergy: b?.maxEnergy,
+        levers: b?.ch3 ? b.levers : null,
+        tabs: b?.ch2 && !b.run?.dark ? b.tabs : null,
+        light: api().getState().darkLight,
+        tickets: ex().tickets(),
+      })) {
+        const row = el('val-' + k).parentElement;
+        const hidden = !Number.isFinite(n);
+        if (row.hidden !== hidden) row.hidden = hidden;
+        val('val-' + k, n);
+      }
+      return;
+    }
   }
   root.addEventListener('click', () => queueMicrotask(tick));
   setInterval(tick, 220);

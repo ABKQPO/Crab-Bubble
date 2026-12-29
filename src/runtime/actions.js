@@ -237,6 +237,38 @@ export function createActions(
       b.silent = silent;
     }
   }
+  function combatValue(key, n) {
+    const { b } = checkedBattle();
+    if (
+      (key === 'tabs' && !b.ch2) ||
+      (key === 'levers' && !b.ch3) ||
+      !['energy', 'maxEnergy', 'tabs', 'levers'].includes(key) ||
+      !Number.isInteger(n) ||
+      n < (key === 'maxEnergy' ? 1 : 0) ||
+      n > 999 ||
+      !Number.isFinite(b[key])
+    )
+      throw Error(msg('ui.error.invalid_mode'));
+    b[key] = n;
+    repaint();
+  }
+  function runValue(key, n) {
+    if (!local() || !STATE.run || !Number.isSafeInteger(n) || n < 0) throw Error(msg('ui.error.invalid_run'));
+    const r = STATE.run;
+    if (key === 'tickets' && r.side === 'rush' && n <= 999999) r.tickets = n;
+    else if (key === 'light' && r.dark && n <= 100) {
+      r.dark.light = n;
+      const v = STATE.wv;
+      if (v?.w && !r.dark.slay) {
+        v.w.lit = n > 0;
+        v.w.reach = n ? 5 : 2;
+        v.w.look?.();
+        v.sync?.();
+      }
+    } else throw Error(msg('ui.error.read_only'));
+    repaint();
+    saveRun?.();
+  }
   function describeCard(card) {
     if (!CARDS?.[card.id] || typeof S.describeCard !== 'function') return;
     try {
@@ -260,7 +292,10 @@ export function createActions(
     deckRows,
     deckChange,
     redeal,
+    combatValue,
+    runValue,
     info: id => CARDS?.[id],
+    tickets: () => (STATE.run?.side === 'rush' ? STATE.run.tickets : null),
   };
 
   return {
@@ -376,7 +411,7 @@ export function createActions(
         relicCount: r?.relics?.length ?? 0,
         turn: inBattle ? (snap ? (snap.turn ?? b.turn ?? 0) : b.turn) : 0,
         energy: inBattle ? (snap ? (snap.energy ?? 0) : b.energy) : 0,
-        maxEnergy: inBattle ? (snap ? (snap.maxEnergy ?? 3) : b.maxEnergy) : 0,
+        maxEnergy: inBattle ? (snap ? (snap.maxEnergy ?? 3) : b.maxEnergy) + (STATE.bv?.live?.spare || 0) : 0,
         block: inBattle ? (bPlayer?.block ?? 0) : 0,
         depth: r?.loop?.depth ?? 0,
         round: r?.side === 'rush' ? r.round || 0 : 0,
