@@ -10,6 +10,45 @@ const { code: minCss } = await transform(styleSrc, { loader: 'css', minify: true
 const distDir = path.resolve('./dist');
 fs.mkdirSync(distDir, { recursive: true });
 
+const compactLanguages = {
+  name: 'compact-languages',
+  setup(b) {
+    const read = file => JSON.parse(fs.readFileSync(path.join('src/lang', file + '.json'), 'utf8'));
+    const tables = { zh_CN: read('zh_CN'), zh_TW: read('zh_TW'), zh_HK: read('zh_HK'), en_US: read('en_US') };
+    const keys = Object.keys(tables.zh_CN);
+    const pack = values => {
+      const sep = ['|', '\t', '\0'].find(c => values.every(v => !v.includes(c)));
+      return sep ? JSON.stringify(values.join(sep)) + '.split(' + JSON.stringify(sep) + ')' : JSON.stringify(values);
+    };
+    b.onLoad({ filter: /[\\/]lang[\\/]\w+\.json$/ }, ({ path: file }) => {
+      const name = path.basename(file, '.json'), dict = tables[name];
+      if (!dict) return;
+      if (Object.keys(dict).length !== keys.length || keys.some(k => typeof dict[k] !== 'string' || !dict[k])) {
+        throw new Error('Mismatched locale keys in ' + name);
+      }
+      const parent = name === 'zh_CN' ? null : name === 'zh_HK' ? 'zh_TW' : 'zh_CN';
+      const base = tables[parent];
+      const values = pack(keys.map(k => dict[k] === base?.[k] ? '' : dict[k]));
+      let contents;
+      if (!base) {
+        // Consecutive sections share a namespace, especially the advisor reasons.
+        const names = pack(keys.map(k => k.replace(/^reason\./, '.')));
+        contents = `const out = {}, keys = ${names}, values = ${values};
+          for (let i = 0; i < keys.length; i++) {
+            const k = keys[i];
+            out[k[0] === '.' ? 'reason' + k : k] = values[i];
+          }`;
+      } else {
+        contents = `import base from './${parent}.json' with { type: 'json' };
+          const out = {}, values = ${values};
+          let i = 0;
+          for (const key of Object.keys(base)) out[key] = values[i++] || base[key];`;
+      }
+      return { loader: 'js', contents: contents + '\nexport default out;' };
+    });
+  },
+};
+
 const compactTemplatePlugin = {
   name: 'compact-template',
   setup(b) {
@@ -25,8 +64,8 @@ const compactTemplatePlugin = {
 };
 
 const readableBanner = `/*
- * CrabHook Adventure v${pkg.version} - ImGui trainer for Fishing Crab Adventure (https://cubk.cn/rust-adventure/)
- * Desktop: press INS to toggle menu (macOS: Right Shift) | Mobile: tap "Menu" button
+ * CrabHook Adventure v${pkg.version} - Multilingual trainer for Fishing Crab Adventure (https://cubk.cn/rust-adventure/)
+ * Desktop: press INS to toggle menu (macOS: Right Shift) | Mobile: tap the crab button
  */
 (function __CHA_ENTRY__() {`;
 
@@ -37,6 +76,7 @@ const readableRes = await build({
   format: 'iife',
   target: 'es2020',
   minify: false,
+  charset: 'utf8',
   write: false,
   banner: { js: readableBanner },
   footer: { js: '})();' },
@@ -56,7 +96,8 @@ const minRes = await build({
   target: 'es2020',
   minify: true,
   write: false,
-  plugins: [compactTemplatePlugin],
+  plugins: [compactTemplatePlugin, compactLanguages],
+  charset: 'utf8',
   banner: { js: '(function __CHA_ENTRY__(){' },
   footer: { js: '})();' },
   define: {
@@ -72,9 +113,10 @@ fs.writeFileSync(path.join(distDir, 'CrabHook-Adventure.min.js'), minBundle + '\
 // with zero restart and zero overlapping background music.
 const userscriptHeader = `// ==UserScript==
 // @name         CrabHook Adventure
+// @name:zh-CN   钓蟹大冒险 · 冒险助手
 // @namespace    https://github.com/Loyisa/CrabHook-Adventure
 // @version      ${pkg.version}
-// @description  ImGui trainer for Fishing Crab Adventure (https://cubk.cn/rust-adventure/)
+// @description  Multilingual trainer for Fishing Crab Adventure (https://cubk.cn/rust-adventure/)
 // @homepageURL  https://github.com/Loyisa/CrabHook-Adventure
 // @downloadURL  https://github.com/Loyisa/CrabHook-Adventure/releases/latest/download/CrabHook-Adventure.user.js
 // @updateURL    https://github.com/Loyisa/CrabHook-Adventure/releases/latest/download/CrabHook-Adventure.user.js
