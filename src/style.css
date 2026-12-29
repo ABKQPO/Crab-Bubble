@@ -179,6 +179,7 @@ label.chk input:checked::after{border-color:white}
 .adv-pill.target,.adv-pill.del{background:#b63a0a}
 .adv-pill.target b,.adv-pill.del b{color:white}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
+#saveEdit{display:grid;gap:6px}#saveFields{display:grid;gap:5px}
 
 .win,.win.mobile,.win.shut{transition:none;transform:none}
 .win.shut{visibility:hidden;opacity:0}
@@ -274,6 +275,7 @@ label.chk input:checked::after{border-color:white}
 #priorCopy:hover,#selectActions button:hover{background:var(--sun)}
 #saveCenter:has(#review:not([hidden]))~*{display:none}
 #saveCenter:has(#review:not([hidden])) #saveMsg{grid-row:2}
+#saveEdit{border-bottom:1px solid var(--ice);padding-bottom:10px}
 
 #saveMsg:empty{display:none}
 

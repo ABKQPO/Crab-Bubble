@@ -9,6 +9,7 @@ export function pickers(root, aux) {
     'relic-sel': 'ui.relics',
     'boss-sel': 'ui.boss',
     target: 'ui.target',
+    saveKey: 'ui.local_saves',
   };
   const create = (tag, cls, text) => {
     const x = document.createElement(tag);

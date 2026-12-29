@@ -170,6 +170,7 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
         </div>
         <div role="status" id="saveMsg"></div>
       </section>
+        <div id="saveEdit" data-solo="1" hidden><select id="saveKey" aria-label="${text('ui.local_saves')}"></select><div id="saveFields"></div><div class="grid2"><button class="btn" id="saveBackup">${text('ui.export_selected')}</button><button class="btn" id="saveApply">${text('ui.apply_reload')}</button></div><div role="status" id="saveNote"></div></div>
         <div class="sep">${text('ui.display_speed')}</div>
         <div class="sline" data-solo="1">
           <div class="swrap"><input type="range" id="s-spd" min="1" max="5" step="0.25"><span class="sval" id="v-spd">1.00x</span></div>

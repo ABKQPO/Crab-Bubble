@@ -423,6 +423,81 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     watch('val-' + k, set);
   }
   const saves = mountSaves({ root, el, hack, enabled, api });
+  const saveLabel = k => chapterLabel(api()?.getGameText?.(), saveChapters[k]);
+  let stamp = null,
+    editing = null;
+  const readSlot = () => {
+    editing = null;
+    el('saveFields').replaceChildren();
+    try {
+      const k = el('saveKey').value;
+      if (!Object.hasOwn(saveChapters, k)) return;
+      const raw = localStorage.getItem(k),
+        d = JSON.parse(raw),
+        r = d.run,
+        items = [];
+      if (!r || r.net || !Number.isFinite(r.gold)) throw Error(msg('ui.no_local_save_found'));
+      for (const [id, title, max] of [
+        ['gold', 'ui.gold', 99999999],
+        ['maxHp', 'ui.max_hp', 999999],
+        ['hp', 'ui.hp', 999999],
+        ['light', 'ui.flashlight_charge', 100],
+        ['tickets', 'ui.vouchers', 999999],
+      ]) {
+        const obj = id === 'light' ? r.dark : r;
+        if (!Number.isFinite(obj?.[id]) || (id === 'tickets' && r.side !== 'rush')) continue;
+        const line = document.createElement('label'),
+          n = document.createElement('input');
+        n.type = 'number';
+        n.min = ['maxHp', 'hp'].includes(id) ? 1 : 0;
+        n.max = max;
+        n.value = obj[id];
+        line.className = 'row';
+        line.append(msg(title), n);
+        el('saveFields').append(line);
+        items.push({ id, title, obj, n });
+      }
+      editing = { k, raw, d, items };
+      el('saveNote').textContent = msg('ui.save.auto_backup');
+    } catch (e) {
+      el('saveNote').textContent = msg('ui.unable_to_read_save');
+    }
+  };
+  el('saveKey').onchange = readSlot;
+  el('saveBackup').onclick = () => {
+    if (!editing) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([editing.raw], { type: 'application/json' }));
+    a.download = editing.k + '.json';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+  };
+  el('saveApply').onclick = () => {
+    if (!editing || !enabled() || !onTitleScreen()) return;
+    try {
+      const { k, raw, d, items } = editing;
+      if (localStorage.getItem(k) !== raw || el('saveKey').value !== k) {
+        readSlot();
+        throw Error(msg('ui.save.stale'));
+      }
+      for (const { n, title } of items)
+        if (!Number.isSafeInteger(n.valueAsNumber) || !n.validity.valid)
+          throw Error(msg('ui.range', { name: msg(title), min: n.min, max: n.max }));
+      const max = items.find(a => a.id === 'maxHp')?.n.valueAsNumber,
+        hp = items.find(a => a.id === 'hp')?.n.valueAsNumber;
+      if (hp > max) throw Error(msg('ui.hp_cannot_exceed_max_hp'));
+      if (!items.some(({ n, obj, id }) => obj[id] !== n.valueAsNumber)) throw Error(msg('ui.change_a_value_first'));
+      localStorage.setItem(k + '-before-panel', raw);
+      for (const { n, obj, id } of items) obj[id] = n.valueAsNumber;
+      const next = JSON.stringify(d);
+      if (hack._setItem) hack._setItem(k, next);
+      else localStorage.setItem(k, next);
+      if (localStorage.getItem(k) !== next) throw Error(msg('ui.write_failed_please_reload'));
+      location.reload();
+    } catch (e) {
+      el('saveNote').textContent = e.message;
+    }
+  };
   for (const id of ['renewPass', 'clearMobile']) el(id).onclick = () => note('valueMsg', () => ex()[id](), msg('ui.done'));
   function chapterHint(id, game) {
     if (id === 'captcha') {
@@ -475,12 +550,21 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
       target.append(row);
     }
   }
+  const editableKeys = Object.keys(saveChapters);
   let prevScene;
   function tick() {
     if (document.hidden || host.hidden || !cfg.menuOpen || cfg.menuCollapsed) return;
     const tab = cfg.activeTab;
     if (tab === 'misc') {
-      saves();
+      const slots = saves();
+      const keys = slots ? editableKeys.filter(k => slots.has(k)) : [];
+      const nextStamp = keys.join();
+      if (stamp !== nextStamp) {
+        stamp = nextStamp;
+        el('saveEdit').hidden = !keys.length;
+        el('saveKey').replaceChildren(...keys.map(k => new Option(saveLabel(k), k)));
+        readSlot();
+      }
       return;
     }
     if (tab !== 'run' && tab !== 'effect' && tab !== 'library') return;
@@ -556,6 +640,9 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
   root.addEventListener('localechange', () => {
     hide();
     sig = deckSig = '';
+    for (const option of el('saveKey').options) option.textContent = saveLabel(option.value);
+    for (const { title, n } of editing?.items || []) n.previousSibling.data = msg(title);
+    if (editing) el('saveNote').textContent = msg('ui.save.auto_backup');
     for (const [i, option] of Array.from(el('target').options).entries()) {
       option.textContent = !units.length ? msg('ui.editable_in_combat')
         : i ? (units[i]?.def?.name || msg('ui.enemy')) + ' · ' + i : msg('ui.self');
