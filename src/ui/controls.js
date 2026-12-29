@@ -1,6 +1,7 @@
 import { chapterLabel, plain, saveChapters } from './language.js';
 import { msg, hookLocale, optionalMsg } from '../lang/index.js';
 import { createFacePreview } from './face.js';
+import { mountSaves, onTitleScreen } from './saves.js';
 export function controls({ root, host, api, cfg, win, orb, hack }) {
   const el = id => root.getElementById(id);
   const tip = el('help'), tabs = el('tabs');
@@ -421,6 +422,7 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     el('set-' + k).onclick = set;
     watch('val-' + k, set);
   }
+  const saves = mountSaves({ root, el, hack, enabled, api });
   for (const id of ['renewPass', 'clearMobile']) el(id).onclick = () => note('valueMsg', () => ex()[id](), msg('ui.done'));
   function chapterHint(id, game) {
     if (id === 'captcha') {
@@ -477,6 +479,10 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
   function tick() {
     if (document.hidden || host.hidden || !cfg.menuOpen || cfg.menuCollapsed) return;
     const tab = cfg.activeTab;
+    if (tab === 'misc') {
+      saves();
+      return;
+    }
     if (tab !== 'run' && tab !== 'effect' && tab !== 'library') return;
     if (!enabled()) return;
     if (tab === 'library') return owned();

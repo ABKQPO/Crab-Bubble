@@ -6,6 +6,7 @@ import { installHooks } from '../src/runtime/hooks.js';
 import { renderOverlayHtml } from '../src/ui/template.js';
 import { beginResize, panelSize } from '../src/ui/gestures.js';
 import { statusPlacement } from '../src/ui/statusBar.js';
+import { onTitleScreen } from '../src/ui/saves.js';
 import { msgAt } from '../src/lang/index.js';
 
 function testSettings() {
@@ -64,6 +65,21 @@ function testStatusBar() {
     assert.equal(saved.top, saved.rangeY / 2);
     assert.ok(saved.left + 240 * saved.scale + 12 <= width);
   }
+  const elements = {};
+  const title = () => onTitleScreen({ getElementById: id => elements[id] });
+  assert.equal(title(), false);
+  elements.home = { matches: selector => selector.includes('#home.layer.front') };
+  assert.equal(title(), true);
+  elements.map = {};
+  assert.equal(title(), false);
+  delete elements.map;
+  elements.home = { matches: () => false };
+  assert.equal(title(), false, 'home settings are not the title screen');
+  delete elements.home;
+  elements.ide = { matches: selector => selector.includes('#ide.layer') };
+  assert.equal(title(), true);
+  elements.battle = {};
+  assert.equal(title(), false);
 }
 
 function testResizeFrames() {
@@ -230,6 +246,7 @@ export async function run() {
   assert.deepEqual(panelSize(-10, 95), { menuWidth: 340, menuHeight: 240 });
   assert.deepEqual(panelSize(390.6, 901, 420, 550), { menuWidth: 391, menuHeight: 550 });
   assert.deepEqual(panelSize(912, 320, 510, 700), { menuWidth: 510, menuHeight: 320 });
+  assert.ok(PROTECT_KEYS.has('crab-save-4'));
   assert.equal(html.match(/data-c="noAds"/g)?.length, 1);
   assert.match(html, /data-p="combat" data-solo="1"[^]*?data-c="noAds"><span>屏蔽广告<\/span>/);
   assert.equal(msgAt('ui.no_ads', 'en_US'), 'No Ads');
@@ -238,4 +255,5 @@ export async function run() {
   testResizeFrames();
   await testAdRules();
   await testVendingAds();
+  console.log('  [PASS] status placement, title screens, config migration, ad costs, queued ads, vending discounts and co-op guards');
 }

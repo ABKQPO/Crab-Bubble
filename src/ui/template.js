@@ -150,6 +150,26 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
       </div>
 
       <div class="pane" data-p="misc">
+        <section id="saveCenter">
+        <div class="sep">${text('ui.save_manager')}</div>
+        <div id="saveHome">
+          <div class="grid2">
+            <button class="btn" id="exportAll" type="button">${text('ui.export_all')}</button>
+            <button class="btn" id="openSave" type="button">${text('ui.import_overwrite')}</button>
+          </div>
+          <input id="saveFile" type="file" accept=".json,application/json,text/json,text/plain" hidden>
+          <div id="saveContext"></div>
+          <button type="button" id="priorCopy" hidden>${text('ui.download_pre_import_backup')}</button>
+        </div>
+        <div id="review" hidden>
+          <div id="reviewName"></div>
+          <div id="selectActions"><button type="button" id="pickAll">${text('ui.select_all_nonempty_slots')}</button><button id="pickNone" type="button">${text('ui.deselect_all')}</button></div>
+          <div id="saveItems"></div>
+          <div id="saveCount"></div>
+          <div class="grid2"><button class="btn" id="cancelSave">${text('ui.cancel')}</button><button class="btn" id="importSave">${text('ui.overwrite_reload')}</button></div>
+        </div>
+        <div role="status" id="saveMsg"></div>
+      </section>
         <div class="sep">${text('ui.display_speed')}</div>
         <div class="sline" data-solo="1">
           <div class="swrap"><input type="range" id="s-spd" min="1" max="5" step="0.25"><span class="sval" id="v-spd">1.00x</span></div>
