@@ -178,7 +178,7 @@ export function createAutoBattle(H, S, env = {}) {
       return null;
     }
 
-    if (doc && doc.querySelector('.modal, #talk')) return null;
+    if (doc && doc.querySelector('.modal, #talk, #settings:not([hidden]), #ad4:not([hidden]), #dead:not([hidden]), #board:not([hidden]), #home:not([hidden])')) return null;
 
     const currentTurn = rawB.far ? (rawB.base?.turn ?? rawB.turn ?? 0) : rawB.turn;
     const sameTurn = rawB === autoLastBattle && currentTurn === autoLastTurn;
@@ -415,8 +415,12 @@ export function createAutoBattle(H, S, env = {}) {
       best = plannerResult.action;
     } else {
       const orderRules = [];
-      for (const mode of ctx.activeModes) {
-        if (mode.orderRules?.length) orderRules.push(...mode.orderRules);
+      // When `leader` breakpoint (`bp`) will cancel the very next card, NEVER let enabler orderRules
+      // push precious powers/buffs (`ad_root`/`rv_patch`/`vuln`/etc.) ahead of the junk/filler sacrifice!
+      if (!ctx.ch4?.isNextCardBpCancelled) {
+        for (const mode of ctx.activeModes) {
+          if (mode.orderRules?.length) orderRules.push(...mode.orderRules);
+        }
       }
       const dagRes = selectBestCandidate(b, ctx, candidates, orderRules, { debug });
       best = dagRes.winner;

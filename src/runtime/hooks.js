@@ -30,6 +30,7 @@ export const trackBattleEvent = (bv, ev, CARDS = null) => {
     bv._chaPendingPlayUid = null;
     bv._chaPendingPlayKind = null;
     bv._chaPendingLastAtk = null;
+    bv._chaPatchedUids = null;
     if ((bv.b?.rule?.live || bv.b?.rule?.dash) && !bv.run?.ops) {
       bv._chaKeyed = false;
       bv._chaUsbUsed = false;
@@ -131,9 +132,16 @@ export const trackBattleEvent = (bv, ev, CARDS = null) => {
       else if (cDef?.type === 'junk' && (cDef.kw?.includes('exhaust') || cDef.kw?.includes('move'))) {
         bv._chaJunkCount = Math.max(0, (bv._chaJunkCount || 0) - 1);
       }
+      if (ev.id === 'rv_patch' || ev.id === 'prod_rv_patch') {
+        if (ev.pick != null) {
+          if (!bv._chaPatchedUids) bv._chaPatchedUids = new Set();
+          bv._chaPatchedUids.add(ev.pick);
+        }
+      }
       if (cDef) {
         const baseC = ev.view?.up && cDef.up?.cost != null ? cDef.up.cost : cDef.cost;
-        if (typeof baseC === 'number' && baseC >= 2 && ev.view?.cost === 0) {
+        const isFreeByCh4 = Boolean(ev.view?.temp || bv._chaPatchedUids?.has(ev.uid));
+        if (!cDef.late && !isFreeByCh4 && typeof baseC === 'number' && baseC >= 2 && ev.view?.cost === 0) {
           bv._chaPendingUsbUid = ev.uid;
         }
       }

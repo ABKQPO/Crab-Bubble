@@ -283,8 +283,10 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
       }
       const upPrice = priceOf(55 + (stock.upgraded || 0) * 20);
       const rmPrice = priceOf(50 + (stock.removed || 0) * 25);
-      const upSlot = { kind: 'service', id: 'shop_upgrade', price: upPrice, poor: gold < upPrice };
-      const rmSlot = { kind: 'service', id: 'shop_remove', price: rmPrice, poor: gold < rmPrice };
+      const canUp = Array.isArray(r?.deck) && r.deck.some(c => !c.up && CARDS?.[c.id]?.up);
+      const canRm = (r?.deck?.length || 0) >= 2;
+      const upSlot = { kind: 'service', id: 'shop_upgrade', price: upPrice, poor: gold < upPrice, unavailable: !canUp };
+      const rmSlot = { kind: 'service', id: 'shop_remove', price: rmPrice, poor: gold < rmPrice, unavailable: !canRm };
       slots.B3 = upSlot;
       slots.B4 = rmSlot;
       slots.up = upSlot;

@@ -265,21 +265,21 @@ export function createCopyPickerHelpers(H, S, damageHelpers) {
       // Makes chosen non-junk card 0-cost (`free = true`) for its next play this turn -> pick highest-cost impactful card!
       const patchCost = Number(b.cost(card)) || 0;
       const minTargetCost = patchCost >= 1 ? 2 : 1;
-      const candidates = others.filter(c => {
-        if (c.neg || c.free || isCardLocked(b, c)) return false;
-        const d = CARDS?.[c.id];
-        if (!d || d.type === 'junk' || d.cost === 'X') return false;
-        const curC = Number(b.cost(c)) || 0;
-        return curC >= minTargetCost;
-      });
+      const candidates = others
+        .map(c => {
+          if (c.neg || c.free || isCardLocked(b, c)) return null;
+          const d = CARDS?.[c.id];
+          if (!d || d.type === 'junk' || d.cost === 'X') return null;
+          const curC = Number(b.cost(c)) || 0;
+          if (curC < minTargetCost) return null;
+          const v = evalCopyTargetValue(b, c, ctx);
+          if (v <= 0) return null;
+          return { c, score: curC * 100 + v * 0.6 };
+        })
+        .filter(Boolean);
       if (!candidates.length) return null;
-      const patchVal = c => {
-        const curC = Number(b.cost(c)) || 0;
-        const v = Math.max(0, evalCopyTargetValue(b, c, ctx));
-        return curC * 100 + v * 0.6;
-      };
-      candidates.sort((a, c) => patchVal(c) - patchVal(a));
-      return candidates[0].uid;
+      candidates.sort((a, c) => c.score - a.score);
+      return candidates[0].c.uid;
     }
     if (def.id === 'x_paste') {
       // Echo replays the picked attack `cost` times for free (`echo = max(1, +cost)`):
@@ -348,7 +348,7 @@ export function createCopyPickerHelpers(H, S, damageHelpers) {
         if (xPumpOnly) {
           const cst = cd ? getCardStats(b, c, cd) : {};
           const cEn =
-            !cd || cBase === 'later' || cd.id === 'dk_shutdown' || cd.id === 'dk_nap' || cd.id === 'ds_upper' || cd.id === 'op_last'
+            !cd || cBase === 'later' || cBase === 'nt_offline' || cd.id === 'bl_skip' || cd.id === 'dk_shutdown' || cd.id === 'dk_nap' || cd.id === 'ds_upper' || cd.id === 'op_last'
               ? 0
               : cd.id === 'op_tempo'
                 ? (b.flags?.hits || 0)

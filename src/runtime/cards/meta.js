@@ -65,7 +65,7 @@ export const HARD_BUG_BOOST = {
   rm: 1.25,
 };
 
-// `strip(e)` removes ONLY `e.block`; `rv_hook` peels up to `steal` block+shell via `peel()`;
+// `strip(e)` removes ONLY `e.block`; `rv_hook` peels up to `steal` block+shell via `peel()` (NOT full strip);
 // ONLY `fork_alt` calls `crackShell(e)` to instantly zero arbitrary `e.st.shell`!
 export const stripsBlock = id =>
   id === 'fork_alt' ||
@@ -73,8 +73,7 @@ export const stripsBlock = id =>
   id === 'ds_charge' ||
   id === 'd_important' ||
   id === 'fc_audit' ||
-  id === 'op_heavy' ||
-  id === 'rv_hook';
+  id === 'op_heavy';
 
 export const peelsShell = id => id === 'rv_unpack' || id === 'rv_hook';
 

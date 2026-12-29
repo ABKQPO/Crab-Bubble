@@ -7,6 +7,8 @@ export function createTargetingHelper(S, damageHelpers) {
     normCardId,
     stripsBlock,
     cracksShellInstant,
+    getCardTotalHits,
+    simBargainKill,
     getEnemyThreat,
     willEnemyRevive,
     isSureOrAoe,
@@ -23,12 +25,26 @@ export function createTargetingHelper(S, damageHelpers) {
       const pool = alive.filter(e => e.id !== 'deepfake_x');
       const list = pool.length ? pool : alive;
       const cancelScore = e => {
+        if (e.move?.kind === 'sleep' || e.intent?.kind === 'sleep') return -1;
         const th = getEnemyThreat(b, e);
-        const rugBonus = e.id === 'shitcoin' && e.key === 'rug' ? 40 : 0;
-        const boomBonus = e.id === 'hotlist' && e.key === 'boom' ? 35 : 0;
-        const launchBonus = e.id === 'spcx' && e.key === 'launch' ? 30 : 0;
-        const gradleDoneBonus = e.id === 'gradle' && e.key === 'done' ? 35 : 0;
-        return th + rugBonus + boomBonus + launchBonus + gradleDoneBonus;
+        const intentBonus =
+          (e.id === 'shitcoin' && e.key === 'rug' ? 40 : 0) +
+          (e.id === 'hotlist' && e.key === 'boom' ? 35 : 0) +
+          (e.id === 'spcx' && e.key === 'launch' ? 30 : 0) +
+          (e.id === 'gradle' && e.key === 'done' ? 35 : 0) +
+          (e.id === 'gradle' && e.key === 'cage' ? 24 : 0) +
+          (e.id === 'gradle' && (e.key === 'fetch' || e.key === 'heap') ? 22 : 0) +
+          (e.id === 'hrcrab' && e.key === 'fire' ? 42 : 0) +
+          (e.id === 'leader' && e.key === 'memcpy' ? 32 : 0) +
+          (e.id === 'leader' && (e.key === 'refactor' || e.key === 'assert') ? 26 : 0) +
+          (e.id === 'conductor' && (e.key === 'merge' || e.key === 'swarm') ? 30 : 0) +
+          (e.id === 'conductor' && e.key === 'undo' ? 22 : 0) +
+          (e.id === 'ceo' && e.key === 'swarm' ? 34 : 0) +
+          (e.id === 'ceo' && (e.key === 'fold' || e.key === 'roadshow') ? 24 : 0) +
+          (e.id === 'reviewer' && (e.key === 'privacy' || e.key === 'meta' || e.key === 'recheck') ? 27 : 0) +
+          (e.id === 'bundle' && e.key === 'ship' ? 24 : 0) +
+          (e.id === 'permit' && e.key === 'ask' ? 24 : 0);
+        return th + intentBonus;
       };
       return list.reduce((best, e) => (cancelScore(e) > cancelScore(best) ? e : best), list[0]).i;
     }
@@ -45,9 +61,25 @@ export function createTargetingHelper(S, damageHelpers) {
       return pool.reduce((best, e) => (getEnemyThreat(b, e) > getEnemyThreat(b, best) ? e : best), pool[0]).i;
     }
     if (id === 'inj_ignore' || id === 'inj_err' || id === 'rv_inject') {
-      const pool = alive.filter(e => !e.def?.ultra);
+      const confAdd = stats.conf || stats.confuse || 1;
+      const eligible = alive.filter(e => !e.def?.ultra && !e.st?.inject && getEnemyThreat(b, e) > 0);
+      const pool = eligible.length ? eligible : alive.filter(e => !e.def?.ultra);
       const list = pool.length ? pool : alive;
-      return list.reduce((best, e) => (getEnemyThreat(b, e) > getEnemyThreat(b, best) ? e : best), list[0]).i;
+      const confSaved = e => {
+        const th = getEnemyThreat(b, e);
+        if (th <= 0) return 0;
+        const iv = b.intentView?.(e);
+        const rawTimes =
+          iv && iv.dmg != null
+            ? (iv.times || 1)
+            : e.move?.dmg != null
+              ? (typeof e.move.times === 'function' ? e.move.times(b, e) : (e.move.times || 1))
+              : 1;
+        const effTimes = Math.max(1, rawTimes - (e.st?.confuse || 0));
+        const perHit = th / effTimes;
+        return perHit * Math.min(effTimes, confAdd);
+      };
+      return list.reduce((best, e) => (confSaved(e) > confSaved(best) ? e : best), list[0]).i;
     }
     if (id === 'd_reboot') {
       return alive.reduce((best, e) => ((e.st?.pride || 0) > (best.st?.pride || 0) ? e : best), alive[0]).i;
@@ -131,9 +163,8 @@ export function createTargetingHelper(S, damageHelpers) {
         }
         const effHp = e.hp + preBlk + preShell;
         const dmg = estimateCardDamage(b, card, def, stats, e, junkCount, rawCost, handJunk);
-        if (dmg >= effHp) {
-          // `bargain.hold`: survives at 1 HP unless overkill >= 12 or `cut === 1`!
-          if (e.id === 'bargain' && e.st?.cut !== 1 && dmg - effHp < 12) continue;
+        const totalHits = getCardTotalHits(b, card, def, stats, junkCount, rawCost, handJunk);
+        if (simBargainKill(e, dmg, preBlk, preShell, totalHits)) {
           const rawTh = getEnemyThreat(b, e);
           // Avoid wasting a massive boss nuke overkilling a tiny low-threat minion while a boss is alive!
           if (
@@ -413,7 +444,7 @@ export function createTargetingHelper(S, damageHelpers) {
         (card?.echo || 1) === 1;
       if (!taunters.length && isSingleNonMultiHit && alive.filter(e => enemyKind(e) === 'clonecrab' || e.id === 'fragment').length < 3) {
         const noSplitClone = basePool.find(e => {
-          if ((enemyKind(e) !== 'clonecrab' && e.id !== 'fragment') || e.hp < 6 || canMissTarget(def, e)) return false;
+          if ((enemyKind(e) !== 'clonecrab' && e.id !== 'fragment') || e.copy || e.hp < 6 || canMissTarget(def, e)) return false;
           const dmg = estimateCardDamage(b, card, def, stats, e, junkCount, rawCost, handJunk);
           const preBlk = stripsBlock(def.id) ? 0 : (e.block || 0);
           const hpAfter = e.hp - Math.max(0, dmg - preBlk);

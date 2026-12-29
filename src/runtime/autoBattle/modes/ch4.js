@@ -11,15 +11,33 @@ const CH4_ENEMY_IDS = new Set([
   'betacrab', 'wall', 'reviewer', 'webview', 'shaker', 'bargain', 'foldtext',
   'floater', 'redpacket', 'viper', 'pricer', 'realname', 'robotcs', 'overtime',
   'hrcrab', 'kpicrab', 'leader', 'legal', 'finance', 'ceo', 'scaffold', 'beacon',
+  'cert', 'frontend',
 ]);
+
+const CH4_DANGER_NON_DMG_INTENT = e => {
+  if (!e) return 0;
+  if (e.id === 'hrcrab' && e.key === 'fire') return 42;
+  if (e.id === 'ceo' && e.key === 'swarm') return 34;
+  if (e.id === 'leader' && e.key === 'memcpy') return 32;
+  if (e.id === 'conductor' && (e.key === 'merge' || e.key === 'swarm')) return 30;
+  if (e.id === 'reviewer' && (e.key === 'privacy' || e.key === 'meta' || e.key === 'recheck')) return 27;
+  if (e.id === 'leader' && (e.key === 'refactor' || e.key === 'assert')) return 26;
+  if (e.id === 'ceo' && (e.key === 'fold' || e.key === 'roadshow')) return 24;
+  if (e.id === 'gradle' && e.key === 'cage') return 24;
+  if (e.id === 'bundle' && e.key === 'ship') return 24;
+  if (e.id === 'permit' && e.key === 'ask') return 24;
+  if (e.id === 'gradle' && (e.key === 'fetch' || e.key === 'heap')) return 22;
+  if (e.id === 'conductor' && e.key === 'undo') return 22;
+  return 0;
+};
 
 export function decideCh4PreAction({ H, S, b, alive, ctx, candidates }) {
   const { CARDS } = S;
   const ch4 = ctx.ch4;
   if (!ch4 || !b.ch4) return null;
 
-  // 1. Permission popup (`perm`): locks ALL skills in hand (`stuck === 'perm'`).
-  //    Answer it when we have a locked skill that we need (or no other playable cards),
+  // 1. Permission popup (`perm`): locks ALL skills in hand (`stuck === 'perm'`) and NEVER decays at turn start.
+  //    Answer it when we have a needed/high-value locked skill (or no other playable cards),
   //    unless we can already kill `permFoe` this turn with attacks (death clears `perm` for free!).
   if (ch4.hasPermLock && typeof b.answer === 'function') {
     const permFoe = ch4.permFoe;
@@ -39,18 +57,37 @@ export function decideCh4PreAction({ H, S, b, alive, ctx, candidates }) {
       const st = ctx.helpers.getCardStats(b, c, d);
       return (st.block || 0) > 0 || (st.weak || 0) > 0 || d.id === 'ad_freeze' || d.id === 'rv_inject' || normCardId(d.id) === 'bl_reader';
     });
+    const hasHighValueLockedSkill = lockedSkills.some(c => {
+      const d = CARDS[c.id];
+      const nid = normCardId(d.id);
+      const st = ctx.helpers.getCardStats(b, c, d);
+      return Boolean(
+        d.id === 'ad_logcat' ||
+          d.id === 'ad_sideload' ||
+          d.id === 'bl_skip' ||
+          nid === 'rv_patch' ||
+          nid === 'bl_reader' ||
+          nid === 'nt_offline' ||
+          (d.id === 'bl_hosts' && ch4.softJunkCount > 0) ||
+          (st.draw || 0) >= 2 ||
+          ((st.en || st.e || 0) > (Number(b.cost(c)) || 0) && nid !== 'later')
+      );
+    });
+    const denyIsCheap = Boolean(b.has?.('r4_adblock') || (b.player?.st?.dns || 0) > 0);
     const needUnlock =
       !canKillPermFoeNow &&
       lockedSkills.length > 0 &&
-      (!candidates.length || (ctx.needBlock > 0 && hasDefensiveLockedSkill));
+      (!candidates.length ||
+        (ctx.needBlock > 0 && hasDefensiveLockedSkill) ||
+        (hasHighValueLockedSkill && (denyIsCheap || b.hand.length <= 7)));
 
     if (needUnlock) {
-      // `answer(false)` adds 2 `dirty_perm` (safe, zero enemy damage buff); `answer(true)` gives foe +3 pride!
-      // Only allow (`true`) if `permFoe` is non-attacking/low HP about to die or hand is nearly full with `cage`.
+      // `answer(false)` adds 2 `dirty_perm` (safe; intercepted by `r4_adblock` / `bl_dns`); `answer(true)` gives foe +3 pride!
+      // Only allow (`true`) if `permFoe` is dead/dying or hand is nearly full under `cage` and deny isn't mitigated.
       const allowYes = Boolean(
         !permFoe?.alive ||
-          (permFoe.hp <= 14 && ctx.hasPlayableAttack) ||
-          (ch4.hasCage && b.hand.length >= 5 && ctx.playerHp > ctx.playerMaxHp * 0.7 && permFoe.move?.dmg == null)
+          (!denyIsCheap && permFoe.hp <= 14 && ctx.hasPlayableAttack) ||
+          (!denyIsCheap && ch4.hasCage && b.hand.length >= 5 && ctx.playerHp > ctx.playerMaxHp * 0.7 && permFoe.move?.dmg == null)
       );
       return {
         type: 'answer',
@@ -158,21 +195,29 @@ export const ch4Mode = {
     const ceoAcquireIncoming = Boolean(ceoFoe && ceoFoe.key === 'acquire' && !ceoFoe.st?.inject);
 
     const hasTaxman = alive.some(e => e.id === 'taxman');
+    const hasLeaderMemcpy = Boolean(leaderFoe && leaderFoe.key === 'memcpy' && !leaderFoe.st?.inject);
+    const hasRobotcsQueue = alive.some(e => e.id === 'robotcs' && (e.st?.queue4 || 0) > 0);
+    const hasBetaDodge = alive.some(e => e.id === 'betacrab' && (e.st?.dodge || 0) > 0);
+    const unsplitFragment = Boolean(
+      alive.some(e => e.id === 'fragment' && !e.copy && e.hp >= 6) &&
+        alive.filter(e => e.id === 'fragment').length < 3
+    );
     const kpiFoe = alive.find(e => e.id === 'kpicrab' && (e.st?.kpi || 0) > 0 && (e.st?.pride || 0) > 0) || null;
     const hasBlockedOrShelledFoe = alive.some(e => (e.block || 0) > 0 || (e.st?.shell || 0) > 0);
     const hasSoftJunkMaker = alive.some(e =>
-      ['preload', 'gradle', 'reviewer', 'floater', 'pricer', 'realname', 'ceo'].includes(e.id)
+      ['preload', 'permit', 'bundle', 'gradle', 'reviewer', 'floater', 'pricer', 'realname', 'ceo'].includes(e.id)
     );
     const hasPlayableBlSkip = b.hand.some(c => c.id === 'bl_skip' && !c.neg && b.canPlay(c));
     const hasPlayableBlHostsVerify = Boolean(
       firstSoftJunk?.id === 'dirty_verify' && b.hand.some(c => c.id === 'bl_hosts' && !c.neg && b.canPlay(c))
     );
 
-    const checkReviewerViolation = (def, costNum) => {
+    const checkReviewerViolation = (def, costNum, rawCost = null) => {
       if (!reviewerFoe || !def) return null;
       if (ruleSame && reviewerLast && reviewerLast === def.type && def.type !== 'junk') return 'same';
       if (ruleMany && (b.playedThisTurn || 0) >= 4) return 'many';
-      if (rulePay && typeof costNum === 'number' && costNum >= 2) return 'pay';
+      // In `game-v17.js`, `pay` checks `typeof e.paid == 'number' && e.paid >= 2`; X-cost cards have `paid === 'X'`!
+      if (rulePay && rawCost !== 'X' && typeof costNum === 'number' && costNum >= 2) return 'pay';
       return null;
     };
 
@@ -191,6 +236,10 @@ export const ch4Mode = {
       leaderFoe,
       bpActive,
       isNextCardBpCancelled,
+      hasLeaderMemcpy,
+      hasRobotcsQueue,
+      hasBetaDodge,
+      unsplitFragment,
       reviewerFoe,
       ruleSame,
       ruleMany,
@@ -211,23 +260,51 @@ export const ch4Mode = {
     };
   },
 
-  gate({ H, b, alive }, ctx, c) {
+  gate({ H, S, helpers, b, alive }, ctx, c) {
+    const { CARDS } = S;
     const ch4 = ctx.ch4;
-    const { def, normId, freeHandSlots } = c;
-    if (def.id === 'ad_root' && b.player?.st?.rooted) return 'ch4:rooted-dup';
-    if (def.id === 'rv_replay' && !b.lastAtk && freeHandSlots < 1) return 'ch4:replay-no-atk';
-    if (def.id === 'ad_freeze' && ctx.incomingDmg <= 0 && !alive.some(e => e.def?.boss || e.id === 'hrcrab' || e.id === 'bundle' || e.id === 'conductor')) {
-      return 'ch4:freeze-idle';
+    const { def, normId, freeHandSlots, targetObj, costNum } = c;
+    if (ch4.isNextCardBpCancelled) {
+      // Cancelled plays execute nothing; allow junk/fillers to reach bpFeed scoring!
+      if (def.id === 'dirty_perm' || def.id === 'dirty_ad') return null;
     }
-    if (def.id === 'rv_repack' && b.hand.length <= 1 && !ctx.hasDrawableCards) return 'ch4:repack-empty';
+    if (def.id === 'ad_root' && b.player?.st?.rooted) return 'ch4:rooted-dup';
+    if (def.id === 'rv_replay') {
+      if (b.lastAtk && CARDS?.[b.lastAtk.id]?.cost === 'X') return 'ch4:replay-xcost';
+      if (!b.lastAtk && freeHandSlots < 1) return 'ch4:replay-no-atk';
+    }
+    if (def.id === 'ad_freeze') {
+      const tAsleep = Boolean(targetObj && (targetObj.move?.kind === 'sleep' || targetObj.intent?.kind === 'sleep'));
+      const tThreat = targetObj ? helpers.getEnemyThreat(b, targetObj) : 0;
+      const tDanger = CH4_DANGER_NON_DMG_INTENT(targetObj);
+      if (tAsleep || (tThreat <= 0 && tDanger <= 0)) return 'ch4:freeze-idle';
+    }
+    if (def.id === 'bl_airplane') {
+      if (ctx.incomingDmg <= 0 && !ctx.coop?.mateNeedsBlock && !(b.player?.st?.zero > 0) && !ctx.ch1Hard?.hasThornsFoe) {
+        return 'ch4:airplane-idle';
+      }
+    }
+    if (def.id === 'rv_repack') {
+      if (b.hand.length <= 1 && !ctx.hasDrawableCards) return 'ch4:repack-empty';
+      if (b.energy === costNum && !ctx.hasZeroCostInDeck && !ctx.hasPlayableFreeDraw && !ch4.hasPlayableBlSkip) {
+        return 'ch4:repack-last-energy';
+      }
+      const preciousOther = b.hand.some(oc => {
+        if (oc === c.card || oc.neg) return false;
+        const od = CARDS?.[oc.id];
+        if (!od || od.type === 'junk') return false;
+        if (oc.free || od.id === 'd_todo' || od.id === 'd_catch') return true;
+        if (od.type === 'power' && b.canPlay(oc)) return true;
+        return false;
+      });
+      if (preciousOther && (ctx.hasPlayableAttack || ctx.needBlock > 0)) return 'ch4:repack-protect-hand';
+    }
     if (def.id === 'dirty_perm') {
-      if (ch4.isNextCardBpCancelled) return null;
       const handCap = ch4.hasCage ? 6 : 10;
       const handTight = b.hand.length >= handCap - 1;
       if (!handTight && (ctx.hasPlayableAttack || ctx.needBlock > 0 || b.energy <= 1)) return 'ch4:dirty-perm-hold';
     }
     if (def.id === 'dirty_ad') {
-      if (ch4.isNextCardBpCancelled) return null;
       if (H.cfg.godMode) return 'ch4:dirty-ad-god';
     }
     if (normId === 'bl_dns' && !b.ch4) return 'ch4:dns-non-ch4';
@@ -351,37 +428,60 @@ export const ch4Mode = {
       const stolen = Math.min(stats.steal || 8, (targetObj.block || 0) + (targetObj.st?.shell || 0));
       if (stolen > 0) c.score += stolen * 10 + (off.breaksLeaderBlock || off.cracksIndieShell ? 260 : 40);
     }
-    if (def.id === 'ad_freeze') {
-      const maxTh = Math.max(0, ...alive.map(e => getEnemyThreat(b, e)));
-      c.score += 240 + maxTh * 10;
+    if (def.id === 'bl_mute' || def.id === 'bl_airplane') {
+      const freshAtkFoes = alive.filter(e => getEnemyThreat(b, e) > 0 && !(e.st?.weak > 0)).length;
+      if (freshAtkFoes > 0) c.score += freshAtkFoes * 42;
+    }
+    if (def.id === 'ad_freeze' && targetObj) {
+      const th = getEnemyThreat(b, targetObj);
+      const danger = CH4_DANGER_NON_DMG_INTENT(targetObj);
+      c.score += 180 + Math.max(th, danger) * 10;
     }
     if (def.id === 'rv_inject' && targetObj) {
       const th = getEnemyThreat(b, targetObj);
-      c.score += th > 0 ? 180 + th * 9 : 40;
+      if (th > 0 && !targetObj.st?.inject) {
+        const iv = b.intentView?.(targetObj);
+        const rawTimes =
+          iv && iv.dmg != null
+            ? (iv.times || 1)
+            : targetObj.move?.dmg != null
+              ? (typeof targetObj.move.times === 'function' ? targetObj.move.times(b, targetObj) : (targetObj.move.times || 1))
+              : 1;
+        const effTimes = Math.max(1, rawTimes - (targetObj.st?.confuse || 0));
+        const saved = Math.round((th / effTimes) * Math.min(effTimes, stats.conf || 2));
+        c.score += 150 + saved * 10;
+      } else {
+        c.score -= 40;
+      }
     }
     if (normId === 'rv_patch' && pickUid != null) {
       const picked = b.hand.find(x => x.uid === pickUid);
       const pCost = picked ? Number(b.cost(picked)) || 0 : 0;
-      if (pCost >= 2) c.score += 260 + pCost * 70;
+      if (pCost >= 2) c.score += 260 + pCost * 70 + (ch4.rulePay ? 140 : 0);
       else if (pCost === 1 && c.costNum === 0) c.score += 180;
       else c.score -= 80;
     }
     if (def.id === 'rv_replay') {
-      if (b.lastAtk && CARDS[b.lastAtk.id]) {
+      if (b.lastAtk && CARDS[b.lastAtk.id] && CARDS[b.lastAtk.id].cost !== 'X') {
         const ld = CARDS[b.lastAtk.id];
         const lCost = typeof ld.cost === 'number' ? ld.cost : 1;
         c.score += freeHandSlots >= 1 ? 210 + lCost * 65 : 20;
       } else {
-        c.score += freeHandSlots >= 1 ? 40 : -50;
+        c.score += freeHandSlots >= 1 ? 15 : -50;
       }
     }
     if (def.id === 'rv_repack') {
-      const otherHand = Math.max(0, b.hand.length - 1);
-      const junkOthers = b.hand.filter(x => x !== c.card && CARDS[x.id]?.type === 'junk').length;
-      if (junkOthers >= 1 || (!ctx.hasPlayableAttack && ctx.needBlock === 0 && otherHand >= 2)) {
-        c.score += 140 + junkOthers * 85;
-      } else if (otherHand >= 3 && ctx.hasPlayableAttack) {
-        c.score -= 90; // Don't discard a good playable hand unnecessarily
+      const otherCards = b.hand.filter(x => x !== c.card);
+      const junkOthers = otherCards.filter(x => CARDS[x.id]?.type === 'junk').length;
+      const playableGoodOthers = otherCards.filter(x => !x.neg && CARDS[x.id]?.type !== 'junk' && b.canPlay(x)).length;
+      if (playableGoodOthers === 0 && (junkOthers >= 1 || otherCards.length >= 2)) {
+        c.score += 160 + junkOthers * 85;
+      } else if (playableGoodOthers >= 2) {
+        c.score -= 140;
+      } else if (junkOthers >= 2 && playableGoodOthers === 1) {
+        c.score += 80;
+      } else {
+        c.score -= 40;
       }
     }
     if (def.id === 'ad_sideload') {
@@ -405,8 +505,14 @@ export const ch4Mode = {
       const hpDmg = Math.max(0, off.primaryDmg - (targetObj.block || 0));
       if (hpDmg >= (ch4.kpiFoe.st?.kpi || 999)) c.score += 190;
     }
+    if (ch4.hasLeaderMemcpy && c.blockGain >= 4 && ctx.needBlock === 0 && off.totalDmg === 0 && !off.killsAll) {
+      c.score -= 90;
+    }
     if (ch4.hasTaxman && c.blockGain >= 4 && ctx.needBlock === 0 && off.totalDmg === 0 && !off.killsAll) {
       c.score -= 65;
+    }
+    if (targetObj?.id === 'conductor' && targetObj.key === 'undo' && off.totalDmg > 0 && !off.killsAny && alive.length > 1) {
+      c.score -= 40;
     }
     if (targetObj?.id === 'ceo' && (targetObj.st?.oa || 0) > 0 && normId !== 'ad_flash' && def.type === 'attack' && !off.killsAll) {
       // Single hits >=14 on CEO store delayed `slip` damage (good if auditors can be killed, slightly lower immediate priority than raw `ad_flash`)
@@ -414,13 +520,28 @@ export const ch4Mode = {
         c.score += 65;
       }
     }
+    // `r4_battery`: leaving >=1E at end of turn grants +1 nextEnergy -> don't waste last 1E on low-value excess filler!
+    if (
+      b.has?.('r4_battery') &&
+      b.energy === c.costNum &&
+      c.costNum === 1 &&
+      ctx.needBlock === 0 &&
+      !off.killsAll &&
+      off.totalDmg === 0 &&
+      c.effectiveDraw === 0 &&
+      def.type !== 'power' &&
+      c.score > 0 &&
+      c.score < 35
+    ) {
+      c.score -= 30;
+    }
   },
 
   postScore({ H, b }, ctx, c) {
-    if (c.specialHandled || c.bpFeed || c.off?.killsAll) return;
+    if (c.bpFeed || c.off?.killsAll) return;
     const ch4 = ctx.ch4;
     if (!ch4.reviewerFoe) return;
-    const viol = ch4.checkReviewerViolation(c.def, c.costNum);
+    const viol = ch4.checkReviewerViolation(c.def, c.costNum, c.rawCost);
     if (!viol) return;
     if (ch4.reviewerViolations === 0) {
       // Keeping 0 violations grants `reviewer` clearPride + vuln 2 at turn end!
@@ -448,6 +569,39 @@ export const ch4Mode = {
       after: () => true,
       when: (_ctx, a, c) => c.card.uid === a.pickUid,
     },
+    // Play other valuable playable cards BEFORE `rv_repack` so `rv_repack` doesn't discard them!
+    {
+      id: 'ch4:good-cards-before-rv-repack',
+      priority: 88,
+      before: a => a.def.id !== 'rv_repack' && a.def.type !== 'junk' && a.score > 25 && !a.hasHaltBug,
+      after: c => c.def.id === 'rv_repack',
+      requireAffordBoth: false,
+    },
+    // Under `reviewer` `g_same` (0 violations), interleave a non-violating card BEFORE a card matching `reviewerLast`!
+    {
+      id: 'ch4:reviewer-break-same',
+      priority: 87,
+      before: (a, ctx) =>
+        Boolean(
+          ctx.ch4?.reviewerFoe &&
+            ctx.ch4.ruleSame &&
+            ctx.ch4.reviewerLast &&
+            ctx.ch4.reviewerViolations === 0 &&
+            a.def.type !== 'junk' &&
+            a.def.type !== ctx.ch4.reviewerLast &&
+            !ctx.ch4.checkReviewerViolation(a.def, a.costNum, a.rawCost) &&
+            a.score > 10
+        ),
+      after: (c, ctx) =>
+        Boolean(
+          ctx.ch4?.reviewerFoe &&
+            ctx.ch4.ruleSame &&
+            ctx.ch4.reviewerLast &&
+            ctx.ch4.reviewerViolations === 0 &&
+            c.def.type === ctx.ch4.reviewerLast &&
+            !c.off?.killsAll
+        ),
+    },
     // Play `ad_root` BEFORE attacks against blocked/shelled foes
     {
       id: 'ch4:ad-root-before-attacks',
@@ -467,12 +621,54 @@ export const ch4Mode = {
       after: c => c.def.type === 'attack' && !peelsShell(c.def.id) && !c.off?.killsAll,
       when: (_ctx, a, c) => Boolean(a.targetObj && c.targetObj === a.targetObj),
     },
-    // Play cheap/setup cards BEFORE `nt_term` (scales with `1 + playedThisTurn`)
+    // Play strong non-temp non-X attack BEFORE `rv_replay` when `lastAtk` is null or basic starter (`println`)
+    {
+      id: 'ch4:atk-before-rv-replay',
+      priority: 80,
+      inheritScore: true,
+      before: (a, ctx) =>
+        Boolean(
+          a.def.type === 'attack' &&
+            !a.card.temp &&
+            a.def.cost !== 'X' &&
+            a.def.id !== 'println' &&
+            a.off?.totalDmg >= 10 &&
+            (!ctx.b.lastAtk || ctx.b.lastAtk.id === 'println')
+        ),
+      after: c => c.def.id === 'rv_replay',
+    },
+    // Prevent unsplit `fragment` from splitting by playing big single-hit `preventsCloneSplit` first
+    {
+      id: 'ch4:big-single-before-fragment-split',
+      priority: 79,
+      before: (a, ctx) => Boolean(ctx.ch4?.unsplitFragment && a.off?.preventsCloneSplit && a.targetObj?.id === 'fragment'),
+      after: (c, ctx) => Boolean(ctx.ch4?.unsplitFragment && c.def.type === 'attack' && !c.off?.preventsCloneSplit && c.targetObj?.id === 'fragment'),
+      requireAffordBoth: false,
+    },
+    // Peel `robotcs` `queue4` with cheap attacks before heavy single-hit nukes
+    {
+      id: 'ch4:peel-robotcs-queue4',
+      priority: 77,
+      before: a =>
+        Boolean(a.targetObj?.id === 'robotcs' && (a.targetObj.st?.queue4 || 0) > 0 && a.def.type === 'attack' && a.costNum <= 1 && (a.stats.dmg || 0) <= 10),
+      after: c =>
+        Boolean(c.targetObj?.id === 'robotcs' && (c.targetObj.st?.queue4 || 0) > 0 && c.def.type === 'attack' && normCardId(c.def.id) !== 'ad_flash' && (c.stats.dmg || 0) >= 14 && !c.off?.killsAll),
+    },
+    // Peel `betacrab` one-time `dodge` with cheap/multi-hit attacks before heavy 2E+ single-hit nukes
+    {
+      id: 'ch4:peel-betacrab-dodge',
+      priority: 77,
+      before: a =>
+        Boolean(a.targetObj?.id === 'betacrab' && (a.targetObj.st?.dodge || 0) > 0 && a.def.type === 'attack' && a.costNum <= 1 && ((a.stats.times || 1) >= 2 || (a.stats.dmg || 0) <= 10)),
+      after: c =>
+        Boolean(c.targetObj?.id === 'betacrab' && (c.targetObj.st?.dodge || 0) > 0 && c.def.type === 'attack' && c.off?.targetCanMiss && c.costNum >= 2 && (c.stats.times || 1) === 1 && !c.off?.killsAll),
+    },
+    // Play cheap/setup cards BEFORE `nt_term` (scales with `1 + playedThisTurn`; `requireAffordBoth` handles energy!)
     {
       id: 'ch4:play-before-nt-term',
       priority: 72,
       before: a => a.def.id !== 'nt_term' && a.costNum <= 1 && a.score > 20 && !a.hasHaltBug,
-      after: (c, ctx) => c.def.id === 'nt_term' && !c.off?.killsAll && (ctx.b.energy >= c.costNum + 1 || ctx.b.playedThisTurn < 2),
+      after: c => c.def.id === 'nt_term' && !c.off?.killsAll,
     },
     // Play `bl_wall` BEFORE exhausting junks via `bl_hosts` when needing block and no `dirty_verify` lock
     {

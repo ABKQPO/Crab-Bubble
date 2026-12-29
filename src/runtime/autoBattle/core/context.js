@@ -32,14 +32,16 @@ export function analyzeTurnContext(H, S, helpers, b, alive, autoPlaysThisTurn) {
   const playerMaxHp = b.player?.maxHp || 75;
   const playerGold = STATE?.run?.gold ?? b.run?.gold ?? 0;
   const curBlock = b.player?.block || 0;
-  // CEO `acquire` steals `floor(player.block / 2)` before attacking -> effective block is halved against it!
+  // CEO `acquire` steals `floor(totalBlock / 2)` before attacking -> need `2 * incoming - 1` total block so `ceil(B/2) >= incoming`!
   const ceoAcquiring = alive.some(e => e.id === 'ceo' && e.key === 'acquire' && !e.st?.inject && isImminentFoe(e));
-  const effectiveCurBlock = ceoAcquiring ? curBlock - Math.floor(curBlock / 2) : curBlock;
   const passiveNodeBlock = isLiveBattle ? 0 : (b.player?.st?.node || 0);
   const firewallBlock = !isLiveBattle && b.has?.('firewall') && curBlock === 0 && incomingDmg > 0 ? 6 : 0;
   const endTurnPassiveBlock = passiveNodeBlock + firewallBlock;
-  const firewallCovers = !isLiveBattle && !!(firewallBlock > 0 && incomingDmg <= endTurnPassiveBlock);
-  const rawNeedBlock = H.cfg.godMode ? 0 : Math.max(0, incomingDmg - effectiveCurBlock - endTurnPassiveBlock);
+  const totalStartBlock = curBlock + endTurnPassiveBlock;
+  const effStartBlock = ceoAcquiring ? totalStartBlock - Math.floor(totalStartBlock / 2) : totalStartBlock;
+  const firewallCovers = !isLiveBattle && !!(firewallBlock > 0 && incomingDmg <= effStartBlock);
+  const neededTotalBlock = ceoAcquiring && incomingDmg > 0 ? Math.max(0, incomingDmg * 2 - 1) : incomingDmg;
+  const rawNeedBlock = H.cfg.godMode ? 0 : Math.max(0, neededTotalBlock - totalStartBlock);
   const hasThornsFoeEarly = alive.some(e => (e.st?.thorns || 0) > 0);
 
   let mateCoverSurplus = 0;
@@ -329,6 +331,7 @@ export function analyzeTurnContext(H, S, helpers, b, alive, autoPlaysThisTurn) {
     playerMaxHp,
     playerGold,
     curBlock,
+    ceoAcquiring,
     endTurnPassiveBlock,
     firewallCovers,
     needBlock,

@@ -287,5 +287,121 @@ export async function run() {
   assert.equal(hint?.cardId, 'borrowck', 'V17 per-seat reviewer.last/no objects obey seat 0 g_same rule');
   delete ab.who;
 
-  console.log('  [PASS] all 29 V16/V17 Chapter 4 Auto Battle assertions passed!');
+  // 13. P0 fixes: `leader.bp` bypasses DAG orderRules (doesn't push `ad_root` into cancel), `rv_hook` partial peel,
+  //     `leader.kb` recoil under `rooted` vs block-break, direct-raw `ad_flash` 0 recoil, `bargain.hold` multi-hit, `robotcs.queue4` multi-hit!
+  Object.assign(autoCards, {
+    bl_airplane: { id: 'bl_airplane', ch: 4, type: 'skill', target: 'self', cost: 2, rarity: 'epic', school: 'filt', kw: ['exhaust'], n: { block: 16, weak: 2 } },
+    rv_repack: { id: 'rv_repack', ch: 4, type: 'skill', target: 'self', cost: 1, rarity: 'rare', school: 'rev', kw: [], n: { draw: 1 } },
+    nt_offline: { id: 'nt_offline', ch: 4, type: 'skill', target: 'self', cost: 0, rarity: 'rare', school: 'nat', kw: [], n: { block: 8, en: 1 } },
+    fearless: { id: 'fearless', type: 'attack', target: 'all', cost: 'X', rarity: 'legendary', school: 'neutral', kw: [], n: { dmg: 8 } },
+  });
+
+  // 13a. `leader.bp`: `ch4:ad-root-before-attacks` MUST NOT push `ad_root` into breakpoint cancel ahead of `dirty_perm`!
+  ab.player = { hp: 60, maxHp: 75, block: 0, st: {} };
+  ab.enemies = [{ i: 0, id: 'leader', hp: 315, maxHp: 315, block: 20, alive: true, hitBp: {}, st: { bp: 2, keep: 1 }, key: 'kb', move: { dmg: 20, times: 1 }, def: { boss: true } }];
+  ab.playedThisTurn = 1;
+  ab.energy = 3;
+  ab.hand = [
+    { uid: 943, id: 'ad_root' },
+    { uid: 944, id: 'ad_shell' },
+    { uid: 945, id: 'dirty_perm' },
+  ];
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.cardId, 'dirty_perm', 'leader.bp bypasses DAG orderRules so ad_root is NOT sacrificed into breakpoint');
+  assert.equal(hint?.reason, 'FEED BP', 'leader.bp with ad_root in hand still labels dirty_perm as FEED BP');
+
+  // 13b. `leader.kb` recoil: under `rooted`, `println` STILL takes 3 flat recoil (blocked at 3 HP); without `rooted`, breaking 20 block with `nt_release` takes 0 recoil; raw `ad_flash` takes 0 recoil!
+  ab.playedThisTurn = 0;
+  ab.enemies[0].hitBp = { 0: true };
+  ab.enemies[0].move = { block: 0 };
+  ab.player = { hp: 3, maxHp: 75, block: 0, st: { rooted: 1 } };
+  ab.energy = 2;
+  ab.hand = [{ uid: 946, id: 'println' }];
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.type, 'end', 'under rooted, println against blocked leader still takes 3 flat recoil -> anti-suicide skips at 3 HP');
+
+  ab.hand = [{ uid: 946, id: 'println' }, { uid: 947, id: 'ad_flash' }];
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.cardId, 'ad_flash', 'direct-raw ad_flash bypasses hit() and takes 0 leader recoil -> safe at 3 HP');
+
+  ab.player = { hp: 3, maxHp: 75, block: 0, st: {} };
+  ab.energy = 4;
+  ab.hand = [{ uid: 948, id: 'nt_release' }]; // 40 dmg breaks 20 block to 0 -> 0 leader recoil!
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.cardId, 'nt_release', 'breaking leader block to 0 takes 0 leader recoil -> safe at 3 HP');
+
+  // 13c. `bargain.hold` multi-hit: `nt_term` (4x4=16) does NOT kill 1-HP `bargain (cut: 5)`, whereas `4x2=8` kills `bargain (cut: 2)`!
+  ab.player = { hp: 10, maxHp: 75, block: 0, st: {} };
+  ab.enemies = [{ i: 0, id: 'bargain', hp: 1, maxHp: 60, block: 0, alive: true, st: { cut: 5 }, key: 'cut', move: { dmg: 12, times: 1 }, def: {} }];
+  ab.playedThisTurn = 3; // nt_term = 4 x 4 = 16
+  ab.energy = 1;
+  ab.hand = [{ uid: 949, id: 'nt_term' }, { uid: 950, id: 'borrowck' }];
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.cardId, 'borrowck', 'multi-hit nt_term (4x4) does NOT mispredict KILL ALL on bargain(cut=5); blocks lethal 12 dmg instead');
+
+  ab.enemies[0].st.cut = 2;
+  ab.playedThisTurn = 1; // nt_term = 4 x 2 = 8 -> hit 1 drops cut 2->1, hit 2 kills!
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.cardId, 'nt_term', 'multi-hit nt_term (4x2) accurately kills 1-HP bargain(cut=2)');
+  assert.equal(hint?.reason, 'KILL ALL', 'marks bargain(cut=2) 2-hit kill as KILL ALL');
+
+  // 13d. `robotcs.queue4` multi-hit: ALL 4 hits of `nt_term` inside 1 `hit()` call halve (4->2 x 4 = 8 < 10)!
+  ab.enemies = [{ i: 0, id: 'robotcs', hp: 10, maxHp: 66, block: 0, alive: true, st: { queue4: 1 }, key: 'press', move: { dmg: 12, times: 1 }, def: {} }];
+  ab.playedThisTurn = 3; // nt_term = 4 hits, ALL halved to 2 = 8 < 10!
+  ab.energy = 1;
+  ab.hand = [{ uid: 951, id: 'nt_term' }, { uid: 952, id: 'borrowck' }];
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.cardId, 'borrowck', 'knows all 4 hits of nt_term are halved by robotcs(queue4=1) to 8 < 10 and blocks lethal 12 dmg');
+
+  // 14. P1 Ch4 card guards: `ad_freeze` idle/sleep & `hrcrab.fire`, `bl_airplane` idle, `rv_replay` X-cost, `rv_repack` protect, `perm` high-value unlock, `ceo.acquire` block halving!
+  ab.player = { hp: 60, maxHp: 75, block: 0, st: {} };
+  ab.playedThisTurn = 0;
+  ab.enemies = [{ i: 0, id: 'leader', hp: 100, maxHp: 315, block: 0, alive: true, st: {}, key: 'breathe', move: { kind: 'sleep' }, def: { boss: true } }];
+  ab.energy = 2;
+  ab.hand = [{ uid: 953, id: 'ad_freeze' }, { uid: 954, id: 'bl_airplane' }];
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.type, 'end', 'does NOT waste exhaust ad_freeze or bl_airplane on sleeping/idle turn');
+
+  ab.enemies = [
+    { i: 0, id: 'hrcrab', hp: 50, maxHp: 50, block: 0, alive: true, st: {}, key: 'fire', move: { kind: 'debuff' }, def: {} },
+    { i: 1, id: 'splash', hp: 30, maxHp: 30, block: 0, alive: true, st: {}, key: 'atk', move: { dmg: 6, times: 1 }, def: {} },
+  ];
+  ab.hand = [{ uid: 953, id: 'ad_freeze' }];
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.cardId, 'ad_freeze', 'plays ad_freeze to cancel dangerous hrcrab.fire non-damage hand burn');
+  assert.equal(hint?.targetIdx, 0, 'targets hrcrab.fire ahead of 6-dmg splash');
+
+  ab.lastAtk = { id: 'fearless', up: false };
+  ab.enemies = [{ i: 0, id: 'overtime', hp: 70, maxHp: 70, block: 0, alive: true, st: {}, key: 'sleep', move: { kind: 'sleep' }, def: {} }];
+  ab.energy = 1;
+  ab.hand = [{ uid: 955, id: 'rv_replay' }];
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.type, 'end', 'gates rv_replay when lastAtk is X-cost fearless (cloned free X-cost deals 0 hits)');
+  ab.lastAtk = null;
+
+  ab.energy = 1;
+  ab.draw_ = [{ uid: 990, id: 'ad_shell' }];
+  ab.discard = [];
+  ab.hand = [{ uid: 956, id: 'rv_repack' }, { uid: 957, id: 'dirty_perm' }];
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.type, 'end', 'gates rv_repack on last energy when deck has no 0-cost cards to play after redraw');
+
+  // `perm` unlocks high-value `ad_logcat` even when `println` is playable!
+  ab.player = { hp: 60, maxHp: 75, block: 0, st: { perm: 1 } };
+  ab.enemies = [{ i: 0, id: 'permit', hp: 48, maxHp: 48, block: 0, alive: true, st: {}, key: 'read', move: { dmg: 9, times: 1 }, def: {} }];
+  ab.energy = 2;
+  ab.hand = [{ uid: 958, id: 'println' }, { uid: 959, id: 'ad_logcat' }];
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.type, 'answer', 'unlocks perm popup when high-value ad_logcat is locked even though println is playable');
+  assert.equal(hint?.yes, false, 'chooses DENY PERM');
+
+  // `ceo.acquire`: steals floor(totalBlock/2) before 13 dmg -> needs 25 total block, so 13 current block is NOT enough!
+  ab.player = { hp: 10, maxHp: 75, block: 13, st: {} };
+  ab.enemies = [{ i: 0, id: 'ceo', hp: 200, maxHp: 255, block: 0, alive: true, st: {}, key: 'acquire', move: { dmg: 13, times: 1 }, def: { boss: true } }];
+  ab.energy = 1;
+  ab.hand = [{ uid: 960, id: 'borrowck' }, { uid: 961, id: 'println' }];
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.cardId, 'borrowck', 'knows ceo.acquire halves 13 block to 7 (<13 dmg) and plays borrowck to survive');
+
+  console.log('  [PASS] all 44 V16/V17 Chapter 4 Auto Battle assertions passed!');
 }

@@ -44,8 +44,10 @@ export function createDamageHelpers(H, S) {
   };
 
   const getCardStats = (b, card, def) => {
+    const withDynTimes = out =>
+      def.id === 'nt_term' ? { ...out, times: 1 + (b.playedThisTurn || 0) } : out;
     if (typeof b.nums === 'function') {
-      try { return b.nums(card); } catch {}
+      try { return withDynTimes(b.nums(card)); } catch {}
     }
     const base = card.up && def.up ? { ...(def.n || {}), ...def.up } : { ...(def.n || {}) };
     const out = def.dyn ? { ...base, ...def.dyn(b, base, card) } : base;
@@ -60,7 +62,7 @@ export function createDamageHelpers(H, S) {
       if (b.flags?.front === 'shield' && out.block) out.block = Math.ceil(out.block / 2);
       if (b.flags?.front === 'claw' && out.dmg && def.type === 'attack') out.dmg = Math.ceil(out.dmg / 2);
     }
-    return out;
+    return withDynTimes(out);
   };
 
   const getEnemyThreat = (b, foe) => {
@@ -248,6 +250,58 @@ export function createDamageHelpers(H, S) {
     (b.player?.st?.nightly || 0) > 0 ||
     hasDeckCard(b, (c, d) => isDeckSelfDmgCard(c, d));
 
+  const getCardTotalHits = (b, card, def, stats, junkCount = 0, rawCost = null, handJunk = 0) => {
+    if (!def) return 1;
+    const id = def.pic || def.id;
+    const trig = (def.type === 'attack' && b.player?.st?.macro ? 2 : 1) * (card?.echo || 1);
+    if (id === 'gc') return Math.max(0, junkCount) * trig;
+    if (id === 'x_ship') return Math.max(0, handJunk) * trig;
+    if (id === 'bench' || id === 'ub' || def.id === 'op_both' || normCardId(def.id) === 'ad_flash' || def.id === 'st_halving') {
+      return trig;
+    }
+    if (def.cost === 'X') return rawCost === 'X' ? Math.max(0, b.energy) * trig : 0;
+    const baseTimes = def.id === 'nt_term' ? 1 + (b.playedThisTurn || 0) : (stats?.times || 1);
+    return Math.max(1, baseTimes) * trig;
+  };
+
+  // Authentic `bargain.hold` simulation: per-hit check of `cut <= 1 || overkill >= 12`; otherwise holds at 1 HP and decrements `cut`.
+  const simBargainKill = (foe, totalDmg, preBlk, preShell, totalHits = 1) => {
+    if (!foe) return false;
+    const effHp = (foe.hp || 0) + (preBlk || 0) + (preShell || 0);
+    if (foe.id !== 'bargain') return totalDmg >= effHp;
+    if (totalDmg < effHp) return false;
+    const hits = Math.max(1, Math.round(totalHits || 1));
+    if (hits === 1) return foe.st?.cut === 1 || totalDmg - effHp >= 12;
+    const perHit = Math.floor(totalDmg / hits);
+    let remHp = foe.hp || 0;
+    let remBlk = preBlk || 0;
+    let remShell = preShell || 0;
+    let cut = foe.st?.cut ?? 1;
+    for (let i = 0; i < hits; i++) {
+      let d = i === hits - 1 ? totalDmg - perHit * (hits - 1) : perHit;
+      if (d <= 0) continue;
+      if (remBlk > 0) {
+        const blkAbs = Math.min(remBlk, d);
+        remBlk -= blkAbs;
+        d -= blkAbs;
+      }
+      if (d > 0 && remShell > 0) {
+        const shAbs = Math.min(remShell, d);
+        remShell -= shAbs;
+        d -= shAbs;
+      }
+      if (d <= 0) continue;
+      if (d >= remHp) {
+        if (cut <= 1 || d - remHp >= 12) return true;
+        remHp = 1;
+        cut--;
+      } else {
+        remHp -= d;
+      }
+    }
+    return false;
+  };
+
   const canMissTarget = (def, target) => !!(target?.st?.dodge && !isSureOrAoe(def));
 
   const estimateCardDamage = (b, card, def, stats, target, junkCount = 0, rawCost = null, handJunk = 0) => {
@@ -293,7 +347,7 @@ export function createDamageHelpers(H, S) {
     const pegStacks = target?.id === 'stable' ? (target.st?.peg || 0) : 0;
     const queue4Stacks = target?.id === 'robotcs' ? (target.st?.queue4 || 0) : 0;
     const ceoOaActive = Boolean(target?.id === 'ceo' && (target.st?.oa || 0) > 0);
-    const applyTargetMods = (perHit, totalHits) => {
+    const applyTargetMods = (perHit, totalHits, hitCalls = 1) => {
       if (totalHits <= 0 || perHit <= 0) return 0;
       let hit = perHit;
       if (nakedMul !== 1) hit = Math.floor(hit * nakedMul);
@@ -312,7 +366,10 @@ export function createDamageHelpers(H, S) {
         const freeHits = totalHits - cappedHits;
         sum = cappedHits * Math.min(hit, 8) + freeHits * hit;
       } else if (queue4Stacks > 0) {
-        const halvedHits = Math.min(queue4Stacks, totalHits);
+        // `robotcs.modify` halves EVERY hit inside a single `hit()` call; `attacked` decrements `queue4` ONCE after the whole `hit()`!
+        const calls = Math.max(1, hitCalls);
+        const halvedCalls = Math.min(queue4Stacks, calls);
+        const halvedHits = Math.min(totalHits, Math.round((totalHits * halvedCalls) / calls));
         const fullHits = totalHits - halvedHits;
         sum = halvedHits * Math.ceil(hit / 2) + fullHits * hit;
       } else {
@@ -327,14 +384,14 @@ export function createDamageHelpers(H, S) {
       let perHit = b.outgoing(stats.dmg || 6);
       if (target?.st?.vuln) perHit = Math.floor(perHit * 1.5);
       const totalHits = junkCount * (b.player?.st?.macro ? 2 : 1) * (card?.echo || 1);
-      return applyTargetMods(perHit, totalHits);
+      return applyTargetMods(perHit, totalHits, totalHits);
     }
     if (id === 'x_ship') {
       if (handJunk <= 0) return 0;
       let perHit = b.outgoing(stats.dmg || 8);
       if (target?.st?.vuln) perHit = Math.floor(perHit * 1.5);
       const totalHits = handJunk * (b.player?.st?.macro ? 2 : 1) * (card?.echo || 1);
-      return applyTargetMods(perHit, totalHits);
+      return applyTargetMods(perHit, totalHits, totalHits);
     }
     if (id === 'bench') {
       let r = target?.st?.riir || 0;
@@ -419,8 +476,13 @@ export function createDamageHelpers(H, S) {
                 : (stats.times || 1);
     const times = def.cost === 'X' ? (rawCost === 'X' ? Math.max(0, b.energy) : 0) : baseTimes;
     if (times <= 0) return 0;
-    const totalHits = times * (def.type === 'attack' && b.player?.st?.macro ? 2 : 1) * (card?.echo || 1);
-    return applyTargetMods(perHit, totalHits);
+    const playTriggers = (def.type === 'attack' && b.player?.st?.macro ? 2 : 1) * (card?.echo || 1);
+    const totalHits = times * playTriggers;
+    const hitCalls =
+      def.id === 'fork_army' || def.id === 'ds_moe' || def.cost === 'X'
+        ? totalHits
+        : playTriggers;
+    return applyTargetMods(perHit, totalHits, hitCalls);
   };
 
 
@@ -434,6 +496,8 @@ export function createDamageHelpers(H, S) {
     canForkClone,
     canCloneFork,
     getCardStats,
+    getCardTotalHits,
+    simBargainKill,
     getEnemyThreat,
     getSeatIncomingDmg,
     willEnemyRevive,

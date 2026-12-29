@@ -90,10 +90,22 @@ export function scoreCardUpgrade(cardInput, profile, S, opts = {}) {
     }
   }
   const vGain = (n1.v || 0) - (n0.v || 0);
+  const blockVPowers = new Set(['bl_dns', 'nt_desktop', 'x_scale', 'st_node', 'st_multisig', 'fc_archive', 't_plate', 'p_lts']);
+  const dmgVPowers = new Set(['st_mine', 'fc_debunk', 'own_system', 't_spike', 't_zero']);
   if (id === 'op_four' && n1.v != null && n0.v != null && n1.v < n0.v) {
     add(24, `${n0.v}th->${n1.v}rd 3x`);
   } else if (id === 'rv_mitm' && vGain > 0) {
-    add(Math.round(vGain * 0.55), `+${vGain}% MITM`);
+    const mitmMul = profile.isDarkSlay || profile.godMode ? 0.15 : 0.55;
+    add(Math.round(vGain * mitmMul), `+${vGain}% MITM`);
+  } else if (id === 'op_reap' && vGain > 0) {
+    if (!profile.isDarkSlay && !profile.godMode) {
+      add(Math.min(18, Math.round(vGain * (profile.hpPct < 0.65 ? 5 : 3.5))), `+${vGain} Heal`);
+    }
+  } else if (blockVPowers.has(normUpId) && vGain > 0) {
+    const blkVMul = profile.isDarkSlay || profile.godMode ? 1.5 : 4.5;
+    add(Math.min(18, Math.round(vGain * blkVMul)), `+${vGain} Block/T`);
+  } else if (dmgVPowers.has(normUpId) && vGain > 0) {
+    add(Math.min(22, Math.round(vGain * 7)), `+${vGain} Dmg/T`);
   } else if (vGain > 0) {
     add(vGain * (id === 'op_pain' && n0.max ? 9 : 14), `+${vGain} Power`);
   }
@@ -109,14 +121,15 @@ export function scoreCardUpgrade(cardInput, profile, S, opts = {}) {
   const timesGain = (n1.times || 1) - (n0.times || 1);
   const suiteMul = id === 'p_suite' && (profile.weaks >= 1 || profile.vulns >= 1) ? 2 : 1;
   const termMul = id === 'nt_term' ? 3 : 1;
+  const rvKeyMul = id === 'rv_key' && profile.aliveBossCount >= 1 ? 1.8 : 1;
   const xExpectedMul =
     def.cost === 'X' && n0.dmg != null
       ? (profile.hasEnergyCycleEngine || (profile.hasCloneLoopEngine && profile.zeroEnergyCards >= 1) ? 6 : profile.energies >= 2 ? 4 : 3)
       : 1;
   const avgRange0 = n0.lo != null && n0.hi != null ? (n0.lo + n0.hi) / 2 : 0;
   const avgRange1 = n1.lo != null && n1.hi != null ? (n1.lo + n1.hi) / 2 : avgRange0;
-  const dmg0 = (n0.dmg || avgRange0) * (n0.times || 1) * suiteMul * termMul * xExpectedMul;
-  const dmg1 = (n1.dmg || avgRange1) * (n1.times || 1) * suiteMul * termMul * xExpectedMul;
+  const dmg0 = (n0.dmg || avgRange0) * (n0.times || 1) * suiteMul * termMul * rvKeyMul * xExpectedMul;
+  const dmg1 = (n1.dmg || avgRange1) * (n1.times || 1) * suiteMul * termMul * rvKeyMul * xExpectedMul;
   const isAoe = def.target === 'all';
   const effDmgGain = (dmg1 - dmg0) * (isAoe ? 1.55 : 1);
   if (timesGain > 0) add(timesGain * 20, `+${timesGain} Hit`);

@@ -5,6 +5,8 @@ export function simulateOffense(S, helpers, b, alive, ctx, evalCtx) {
     enemyKind,
     stripsBlock,
     cracksShellInstant,
+    getCardTotalHits,
+    simBargainKill,
     getEnemyThreat,
     willEnemyRevive,
     canMissTarget,
@@ -135,20 +137,32 @@ export function simulateOffense(S, helpers, b, alive, ctx, evalCtx) {
   };
   const imminentThreatOf = e => (isImminentFoe(e) ? getEnemyThreat(b, e) : 0);
   const normDefId = helpers.normCardId(def.id);
-  const isRawAttackFor = foe =>
+  const totalCardHits = getCardTotalHits(b, card, def, stats, junkCount, rawCost, handJunkCount);
+  // Direct `damage(..., { raw: true })` cards bypass `hit()`, so they trigger 0 `thorns` and 0 `leader.attacked` recoil!
+  const isDirectRawCardFor = foe =>
     Boolean(
       normDefId === 'ad_flash' ||
+        def.id === 'st_halving' ||
         (def.id === 'ad_uninstall' && foe?.def?.minion) ||
-        (def.id === 'rv_key' && foe && !foe.def?.boss && foe.hp <= (foe.maxHp || foe.hp) * 0.3 && !(foe.st?.shell > 0)) ||
+        (def.id === 'rv_key' && foe && !foe.def?.boss && foe.hp <= (foe.maxHp || foe.hp) * 0.3 && !(foe.st?.shell > 0))
+    );
+  const isRawAttackFor = foe =>
+    Boolean(
+      isDirectRawCardFor(foe) ||
         (b.player?.st?.rooted && (def.type === 'attack' || stats.dmg != null))
     );
   const canKillEnemyWithDmg = (foe, dmg, preBlk, preShell) => {
     if (!foe || foe.def?.ultra) return false;
-    const effHp = foe.hp + preBlk + preShell;
-    if (dmg < effHp) return false;
-    // `bargain.hold`: survives at 1 HP unless overkill >= 12 OR `st.cut === 1`!
-    if (foe.id === 'bargain' && foe.st?.cut !== 1 && dmg - effHp < 12) return false;
-    return true;
+    return simBargainKill(foe, dmg, preBlk, preShell, totalCardHits);
+  };
+  const leaderRecoilFor = (foe, dmg, preBlk) => {
+    // `leader.attacked` runs inside `hit()` AFTER `damage()` deducts block:
+    // - Direct raw cards bypass `hit()` -> 0 recoil.
+    // - Under `rooted`, `damage()` skips block so `leader.block` stays > 0 -> ALWAYS takes 3 flat recoil!
+    // - When `!rooted`, breaking `leader.block` to 0 (`dmg >= preBlk`) takes 0 recoil; leaving block > 0 takes 3!
+    if (!foe || foe.id !== 'leader' || (foe.block || 0) <= 0 || dmg <= 0 || isDirectRawCardFor(foe)) return 0;
+    if (b.player?.st?.rooted) return 3 * thornsHitsPerFoe;
+    return preBlk > 0 && dmg < preBlk ? 3 * thornsHitsPerFoe : 0;
   };
   const preDefenseFor = foe => {
     if (!foe) return { preBlk: 0, preShell: 0 };
@@ -208,11 +222,11 @@ export function simulateOffense(S, helpers, b, alive, ctx, evalCtx) {
       for (const e of alive) {
         const d = estimateCardDamage(b, card, def, stats, e, junkCount, rawCost, handJunkCount);
         totalDmg += d;
-        if (e.st?.thorns && d > 0) recoilRaw += e.st.thorns * thornsHitsPerFoe;
-        if (e.id === 'leader' && e.block > 0 && d > 0 && !isRawAttackFor(e)) recoilRaw += 3 * thornsHitsPerFoe;
-        if (e.id === 'redis' && !e.hole && e.block > 0 && d >= e.block) recoilRaw += 8;
-        const kind = enemyKind(e);
         const { preBlk, preShell } = preDefenseFor(e);
+        if (e.st?.thorns && d > 0 && !isDirectRawCardFor(e)) recoilRaw += e.st.thorns * thornsHitsPerFoe;
+        recoilRaw += leaderRecoilFor(e, d, preBlk);
+        if (e.id === 'redis' && !e.hole && e.block > 0 && !isRawAttackFor(e) && !stripsBlock(def.id) && d >= e.block) recoilRaw += 8;
+        const kind = enemyKind(e);
         if (canKillEnemyWithDmg(e, d, preBlk, preShell)) {
           if (willEnemyRevive(b, e)) {
             if (e.def?.zombie) {
@@ -314,20 +328,16 @@ export function simulateOffense(S, helpers, b, alive, ctx, evalCtx) {
           others.length;
         totalDmg += Math.round(avgOther);
       }
-      if (targetObj?.st?.thorns && totalDmg > 0) {
+      const rawTarget = isRawAttackFor(targetObj);
+      const { preBlk, preShell } = preDefenseFor(targetObj);
+      if (targetObj?.st?.thorns && totalDmg > 0 && !isDirectRawCardFor(targetObj)) {
         recoilRaw += targetObj.st.thorns * thornsHitsPerFoe;
       }
-      const rawTarget = isRawAttackFor(targetObj);
-      if (targetObj?.id === 'leader' && targetObj.block > 0 && totalDmg > 0 && !rawTarget && def.id !== 'rv_hook') {
-        recoilRaw += 3 * thornsHitsPerFoe;
-      } else if (targetObj?.id === 'leader' && targetObj.block > (stats.steal || 8) && def.id === 'rv_hook' && totalDmg > 0) {
-        recoilRaw += 3 * thornsHitsPerFoe;
-      }
-      if (targetObj?.id === 'redis' && !targetObj.hole && targetObj.block > 0 && !stripsBlock(def.id) && primaryDmg >= targetObj.block) {
+      recoilRaw += leaderRecoilFor(targetObj, primaryDmg, preBlk);
+      if (targetObj?.id === 'redis' && !targetObj.hole && targetObj.block > 0 && !rawTarget && !stripsBlock(def.id) && primaryDmg >= preBlk && preBlk > 0) {
         recoilRaw += 8;
       }
       const targetKind = enemyKind(targetObj);
-      const { preBlk, preShell } = preDefenseFor(targetObj);
       if (targetObj && !targetObj.def?.ultra && !targetCanMiss && canKillEnemyWithDmg(targetObj, primaryDmg, preBlk, preShell)) {
         if (willEnemyRevive(b, targetObj)) {
           if (targetObj.def?.zombie) {
@@ -423,7 +433,7 @@ export function simulateOffense(S, helpers, b, alive, ctx, evalCtx) {
         }
         if (targetObj.id === 'stim' && primaryDmg > 0) addStimRage(targetObj, primaryDmg, stimHitsPerFoe);
         if (targetObj.id === 'crop' && primaryDmg > 0) addCropQuoteRage(targetObj, primaryDmg, stimHitsPerFoe);
-        if ((targetKind === 'clonecrab' || targetKind === 'fragment') && (unsplitCloneCrab || targetKind === 'fragment') && targetObj.hp >= 6 && (stats.times || 1) === 1) {
+        if ((targetKind === 'clonecrab' || targetKind === 'fragment') && !targetObj.copy && (unsplitCloneCrab || targetKind === 'fragment') && targetObj.hp >= 6 && (stats.times || 1) === 1 && def.id !== 'nt_term') {
           const hpAfter = targetObj.hp - Math.max(0, primaryDmg - preBlk);
           if (hpAfter < 6) preventsCloneSplit = true;
         }

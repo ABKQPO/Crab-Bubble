@@ -241,13 +241,18 @@ export function simulateSurvival(H, S, helpers, b, alive, ctx, evalCtx, off, sel
   const effectiveEndTurnSelfDmg = Math.max(0, endTurnSelfDmg - panicSellReduced - dirtyAdReduced);
   const ruleSaveAfter = hasRuleSave && !killsAll && !killsLastCite ? remEnergyAfter * 3 : 0;
   const ruleSaveBase = hasRuleSave ? Math.max(0, b.energy) * 3 : 0;
+  const ceoSurvives = Boolean(ctx.ceoAcquiring && !clearsCurrentWave && !(off.killsAny && targetObj?.id === 'ceo'));
+  const totalEndBlock = projectedBlockAtEnd + fwEndBlock + nodeEndBlock;
+  const effEndBlock = ceoSurvives ? totalEndBlock - Math.floor(totalEndBlock / 2) : totalEndBlock;
   const projectedEndDmg = killsAll
     ? 0
-    : effectiveEndTurnSelfDmg + ruleSaveAfter + Math.max(0, remIncoming - (projectedBlockAtEnd + fwEndBlock + nodeEndBlock));
+    : effectiveEndTurnSelfDmg + ruleSaveAfter + Math.max(0, remIncoming - effEndBlock);
   const projectedHpAfterTurn = hpAfterCard - projectedEndDmg;
   const baselineFw = !isLiveBattle && b.has?.('firewall') && playerBlock === 0 ? 6 : 0;
+  const baseTotalBlock = playerBlock + baselineFw + baseNodeBlock;
+  const baseEffBlock = ctx.ceoAcquiring ? baseTotalBlock - Math.floor(baseTotalBlock / 2) : baseTotalBlock;
   const baselineProjectedHp =
-    playerHp - endTurnSelfDmg - ruleSaveBase - Math.max(0, incomingDmg - (playerBlock + baselineFw + baseNodeBlock));
+    playerHp - endTurnSelfDmg - ruleSaveBase - Math.max(0, incomingDmg - baseEffBlock);
 
   // Strict anti-suicide checks (when !godMode):
   // 1) Never die during card execution (e.g. `c` core-dumped blast fires BEFORE `checkWin()`, `thorns` fires on hit!)

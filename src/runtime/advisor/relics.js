@@ -63,9 +63,9 @@ export const RELIC_BASE = {
   r4_battery: 72,
   r4_keycap: 70,
   r4_badge: 68,
-  r4_adblock: 68,
+  r4_adblock: 64,
   r4_oldphone: 64,
-  r4_jailkey: 62,
+  r4_jailkey: 54,
   r4_mouse: 40,
 };
 
@@ -367,7 +367,7 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
       break;
     case 'r4_adblock':
       if (!profile.isCh4 || profile.noJunk) add(-45, profile.noJunk ? 'No Junk On' : 'Ch4 Only');
-      else if (profile.hasCh4SoftJunk || profile.hasJunkMakers) add(16, 'Blocks 2 Junks');
+      else if (profile.hasCh4SoftJunk || profile.hasJunkMakers) add(12, 'Blocks 2 Junks');
       else add(4, 'Anti-Junk');
       break;
     case 'r4_oldphone':
@@ -377,7 +377,8 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
       else add(6, 'Hurt Block');
       break;
     case 'r4_jailkey':
-      if (profile.hasCh4StartShell) add(20, '-30% Start Shell');
+      if (profile.idCounts.has('ad_root')) add(-14, 'Have ad_root');
+      else if (profile.hasCh4StartShell) add(12, '-30% Start Shell');
       else add(-22, 'No Start Shell');
       break;
     case 'r4_mouse':

@@ -2069,6 +2069,41 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   // Turn reset clears V17 per-seat hitBp/last/no
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'turn', snap: { turn: 36, enemies: [] } });
   assert.deepEqual(remoteB.enemies[0].hitBp, {}, 'V17 Co-op turn resets hitBp to {}');
+
+  // 5) V17 Co-op `usb` false-positive fix (`late:true` `nt_release` & `temp`/`rv_patch` 0-cost cards do NOT consume `usb`) + `#settings`/`#ad4` pause!
+  coopCards.nt_release = { id: 'nt_release', ch: 4, type: 'attack', target: 'enemy', cost: 4, late: true, rarity: 'legendary', school: 'nat', kw: [], n: { dmg: 40 } };
+  coopCards.rv_patch = { id: 'rv_patch', ch: 4, type: 'skill', target: 'self', cost: 1, rarity: 'uncommon', school: 'rev', pick: true, kw: [], n: {} };
+  remoteBv.run.relics = ['usb'];
+  remoteBv._chaUsbUsed = false;
+  remoteB.base = {
+    ...remoteB.base,
+    turn: 36,
+    energy: 3,
+    player: { hp: 60, maxHp: 75, block: 0, st: {} },
+    enemies: [{ i: 0, id: 'overtime', hp: 70, maxHp: 70, block: 0, st: {}, alive: true, intent: { kind: 'atk', dmg: 10, times: 1 } }],
+    hand: [{ uid: 970, id: 'nt_release', cost: 4, playable: false }],
+  };
+  const adaptedLateUsb = adaptBattle({ CARDS: coopCards, STATE: coopState }, remoteBv, remoteB, 0);
+  assert.equal(adaptedLateUsb.flags.usb, false, 'holding late:true nt_release (cost 4) does NOT falsely mark Co-op usb as spent');
+
+  CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'play', uid: 971, id: 'rv_patch', pick: 972, kind: 'skill', s: 0, view: { cost: 1, up: false, temp: false }, snap: { turn: 36 } });
+  CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'played', uid: 971, s: 0, snap: { turn: 36 } });
+  CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'play', uid: 972, id: 'ad_flash', kind: 'attack', s: 0, view: { cost: 0, up: false, temp: false }, snap: { turn: 36 } });
+  CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'played', uid: 972, s: 0, snap: { turn: 36 } });
+  assert.equal(remoteBv._chaUsbUsed, false, 'playing rv_patch-freed 0-cost ad_flash does NOT falsely mark Co-op usb as spent');
+
+  CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'play', uid: 973, id: 'ad_flash', kind: 'attack', s: 0, view: { cost: 0, up: false, temp: true }, snap: { turn: 36 } });
+  CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'played', uid: 973, s: 0, snap: { turn: 36 } });
+  assert.equal(remoteBv._chaUsbUsed, false, 'playing temp free ad_flash (ad_sideload/rv_replay) does NOT falsely mark Co-op usb as spent');
+
+  // V17 fullscreen `#settings` / `#ad4` overlay pauses Auto Battle & Play Advisor
+  remoteB.base = { ...remoteB.base, hand: [{ uid: 974, id: 'ad_shell', cost: 1, playable: true }] };
+  const prevCoopQs = coopDoc.querySelector;
+  coopDoc.querySelector = sel => (sel.includes('#settings') ? { id: 'settings' } : null);
+  assert.equal(coopApi.getBattleHint(), null, 'V17 #settings / #ad4 fullscreen overlay pauses Auto Battle & Play Advisor');
+  coopDoc.querySelector = prevCoopQs;
+
+  remoteBv.run.relics = [];
   coopH.cfg.autoBattle = false;
   remoteBv.run.ch = 1;
   delete remoteB.answer;
@@ -2082,6 +2117,6 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   coopApi.applySpeed(3);
   assert.equal(coopSpeeds[0], 3, 'restores custom game speed after leaving co-op');
 
-  console.log('  [PASS] all 281 Online Co-op Safe Mode & RemoteBattle AI assertions passed!');
+  console.log('  [PASS] all 285 Online Co-op Safe Mode & RemoteBattle AI assertions passed!');
 }
 }

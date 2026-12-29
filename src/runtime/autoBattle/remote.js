@@ -216,7 +216,7 @@ export function adaptBattle(S, bv, rawB, playsThisTurn = 0, { allowEndedProbe = 
     has('usb') &&
     hand.some(c => {
       const d = CARDS?.[c.id];
-      if (!d || c.bugs?.includes('n2')) return false;
+      if (!d || d.late || c.bugs?.includes('n2')) return false;
       const baseC = c.up && d.up?.cost != null ? d.up.cost : d.cost;
       return typeof baseC === 'number' && baseC >= 2 && typeof c.cost === 'number' && c.cost >= 2;
     });

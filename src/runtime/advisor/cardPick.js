@@ -240,6 +240,7 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
     }
   } else if (id === 'bl_dns') {
     if (!profile.isCh4 || profile.noJunk) add(-38, profile.noJunk ? 'No Junk On' : 'Ch4 Only');
+    else if (owned >= 1) add(-16, 'Once/Turn Only');
     else if (profile.hasCh4SoftJunk || profile.hasJunkMakers) add(14, 'Negates Junk');
   } else if (id === 'bl_hosts') {
     if (profile.hasCh4SoftJunk && !profile.noJunk) add(10, 'Cleans Soft Junk');
@@ -248,9 +249,21 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
     else if (profile.hasCh4SoftJunk || profile.hasJunkMakers) add(10, 'Junk Block');
   } else if (normId === 'bl_reader' || normId === 'nt_desktop') {
     if (profile.hasCh4Ui) add(12, 'Clears Ch4 UI');
+  } else if (id === 'ad_sideload') {
+    add(owned < 2 ? 14 : 6, owned < 2 ? 'Free Ch4 Cards' : 'Free Cards');
+    if (profile.idCounts.has('nt_term') || profile.relics.has('r4_cable')) add(5, 'Plays Scaling');
+  } else if (normId === 'rv_patch') {
+    if (profile.highCost >= 2 || profile.idCounts.has('nt_release') || profile.idCounts.has('prod_nt_release')) {
+      add(12, '0-Cost Bomb');
+    } else if (profile.highCost === 0 && !up) {
+      add(-8, 'No 2E+ Target');
+    }
   } else if (id === 'rv_replay') {
     if (!profile.isCh4) add(-32, 'Ch4 Only');
-    else if (profile.bigSingleHits >= 2 || profile.highCost >= 2) add(12, 'Replays Bomb');
+    else if (profile.bigSingleHits >= 2 || profile.highCost >= 2 || profile.idCounts.has('nt_term')) add(12, 'Replays Bomb');
+  } else if (id === 'rv_repack') {
+    if (profile.hasCh4SoftJunk || profile.hasJunkMakers || profile.junks >= 2) add(10, 'Cycles Junk');
+    else add(4, 'Hand Reset');
   } else if (id === 'ad_uninstall') {
     if (profile.hasCh4Minions) add(16, 'Kills Minions');
   } else if (id === 'ad_freeze') {
@@ -262,14 +275,21 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
       add(12, profile.hasDodge ? 'Raw Hits Dodge' : 'Pierces Shell');
     }
   } else if (id === 'rv_unpack') {
-    if (profile.hasShell) add(16, 'Peels Shell');
+    if (profile.hasShell) add(12, 'Peels Shell');
     else add(-10, 'No Shell Foes');
   } else if (id === 'rv_hook') {
-    if (profile.hasShell || profile.hasCh4BlockOrShell) add(12, 'Steals Block');
+    if (profile.hasShell || profile.hasCh4BlockOrShell) add(14, 'Steals Block');
   } else if (id === 'rv_mitm') {
-    if (profile.hasShell || profile.hasCh4BlockOrShell) add(14, 'Sniffs Block');
+    if (profile.godMode || profile.isDarkSlay) add(-20, profile.godMode ? 'God Mode' : 'Full Heal Mode');
+    else if (profile.hasShell || profile.hasCh4BlockOrShell) add(14, 'Sniffs Block');
   } else if (id === 'nt_term') {
     if (profile.zeroCost >= 3 || profile.draws >= 2 || profile.relics.has('r4_cable')) add(12, 'Plays Scaling');
+  } else if (normId === 'nt_release') {
+    if (profile.idCounts.has('rv_patch') || profile.idCounts.has('prod_rv_patch') || profile.relics.has('r4_simcard') || profile.idCounts.has('ad_unlock')) {
+      add(8, 'Fast Release');
+    } else if (profile.energies === 0 && !profile.relics.has('psu')) {
+      add(-7, 'Slow T1 Curve');
+    }
   }
 
   // Dark Mode `dk_*` / `dk0_*` & DeepSeek NG+ `ds_*` synergies
@@ -489,13 +509,13 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
   const isAoe = !isUnprimedAttack && def.target === 'all' && (stats.dmg != null || baseId === 'gc');
   const effAtk = !isUnprimedAttack && def.type === 'attack';
 
-  if (cardDraw > 0) {
+  if (cardDraw > 0 && id !== 'rv_repack') {
     if (profile.draws < 2 || profile.deckSize >= 15) add(13 + Math.min(cardDraw, 3) * 2, 'Draw Engine');
     else add(6, 'Card Draw');
     if (
       profile.hasXCostFinisher &&
       profile.energies >= 1 &&
-      (baseId === 'zero_cost' || baseId === 'baozi' || id === 'x_dump' || id === 'dk_manual' || id === 'dk_bios' || id === 'ds_think')
+      (baseId === 'zero_cost' || baseId === 'baozi' || id === 'x_dump' || id === 'dk_manual' || id === 'dk_bios' || id === 'ds_think' || id === 'ad_logcat')
     ) {
       add(10, 'Cycle Engine');
     } else if (
@@ -618,7 +638,9 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
   }
   if (profile.hasShell) {
     if (id === 'fork_alt') add(22, 'Cracks Shell');
-    else if (effAtk && (stats.dmg || 0) >= 14) addAtkCounter(Math.round(6 * bigHitScale), 'Breaks Shell');
+    else if (effAtk && normId !== 'ad_flash' && id !== 'rv_key' && (stats.dmg || 0) >= 14) {
+      addAtkCounter(Math.round(6 * bigHitScale), 'Breaks Shell');
+    }
   }
   if (profile.hasClone) {
     if (effAtk && (stats.dmg || 0) >= 14 && (stats.times || 1) === 1) {
@@ -628,7 +650,8 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
     }
   }
   if (profile.hasThorns && !profile.godMode) {
-    if ((effAtk && (stats.times || 1) >= 3 && (stats.dmg || 0) <= 6) || id === 'nt_term') add(-12, 'Eats Thorns');
+    // In `game-v17.js`, `hit()` fires `thorns` / `leader.attacked` ONCE per card play (not per hit),
+    // so multi-hit attacks like `nt_term` take the same 1 trigger as single-hit cards; only non-attack RIIR bypasses it!
     if (stats.riir != null && def.type !== 'attack') add(8, 'Bypasses Thorns');
   }
   if (profile.hasViberust && normId === 'inj_err') add(20, 'Vibe Counter');
