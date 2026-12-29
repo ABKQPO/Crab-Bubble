@@ -85,13 +85,13 @@ const ROUTE_PERKS = [
 
 // Gameplay `.modal .choices` option matchers (strict whitelist so overwrite/mode/NG+ prompts never trigger!)
 const CHOICE_MATCHERS = [
-  ['boon_book', /从入门到放弃|形式化验证入门|升级\s*2\s*张初始牌/],
-  ['boon_fund', /众筹款|一枚没卖的币|获得\s*90\s*金币/],
-  ['boon_pack', /神秘的史诗卡包|一包没拆的卡|三张史诗或传说牌/],
-  ['boon_bless', /村民的祝福|通宵泡面|最大生命增加\s*12\s*点/],
-  ['boon_random', /随机依赖包|不看源码就装上/],
+  ['boon_book', /从入门到放弃|形式化验证入门|UNIX\s*编程环境|升级\s*2\s*张初始牌/],
+  ['boon_fund', /众筹款|一枚没卖的币|未锁定的钱包|获得\s*90\s*金币/],
+  ['boon_pack', /神秘的史诗卡包|一包没拆的卡|一张刻录光盘|三张史诗或传说牌/],
+  ['boon_bless', /村民的祝福|通宵泡面|自带干粮|最大生命增加\s*12\s*点/],
+  ['boon_random', /随机依赖包|不看源码就装上|离线安装/],
   ['camp_purge', /清理技术债|删掉所有隐性\s*Bug/],
-  ['camp_remove', /删一张牌|扔掉累赘|从牌库里删掉一张牌/],
+  ['camp_remove', /删一张牌|扔掉累赘|从牌库里删掉一张牌|移除一张牌/],
   ['camp_heal', /VACUUM|睡一觉|包扎|回复\s*50%\s*的最大生命|回复一半生命/],
   ['camp_max', /ALTER TABLE|扩容.*最大生命增加/],
   ['camp_skip', /ROLLBACK|先不用，等会儿再来/],
@@ -786,7 +786,8 @@ export function createAdvisorHud({ layerEl, cfg, getApi, isMobileRef }) {
           'KILL +RESET', 'KILL +2E', 'KILL +DRAW', 'FLINCH SNIPER', 'BREAK TURRET', 'DELAY ALARM', 'POP VULN',
           'INTERRUPT', 'CRACK SHELL', 'STRIP BLOCK', 'ANTI-REVIVE',
           'APPLY VULN', 'WEAKEN FOE', 'CONFUSE', 'RESET LOOP', 'NO SPLIT', 'UNLOCK', 'REWRITE AI',
-          'CANCEL FOE', 'HALVE HP',
+          'CANCEL FOE', 'HALVE HP', 'EXECUTE', 'KILL MINION', 'PEEL SHELL', 'PEEL BLOCK', 'BREAK BLOCK',
+          'TRIGGER OA', 'POP KPI',
         ]);
         pills.push({
           cls: 'target',
@@ -914,6 +915,31 @@ export function createAdvisorHud({ layerEl, cfg, getApi, isMobileRef }) {
       const binRect = readRect(document.querySelector('.bin:not([hidden])'));
       if (binRect) {
         pushRectPill(binRect, { cls: 'best', title: 'OPEN BIN', sub: 'GET NULLPTR', maxW: 136 });
+      }
+    } else if (hint.type === 'answer') {
+      // V16 `#perm4` renders `[button(deny), button.yes(allow)]`
+      const targetBtn = hint.yes
+        ? document.querySelector('#perm4 button.yes')
+        : document.querySelector('#perm4 button:not(.yes)');
+      const pRect = readRect(targetBtn || document.querySelector('#perm4'));
+      if (pRect) {
+        pushRectPill(pRect, {
+          cls: 'best',
+          title: hint.yes ? 'ALLOW' : 'DENY',
+          sub: hint.reason || 'UNLOCK SKILLS',
+          maxW: 136,
+        });
+      }
+    } else if (hint.type === 'buyOut') {
+      const sel = hint.key === 'fold' ? '#fold4 button, #fold4' : '#web4 button, #web4';
+      const bRect = readRect(document.querySelector(sel));
+      if (bRect) {
+        pushRectPill(bRect, {
+          cls: 'best',
+          title: hint.key === 'fold' ? 'UNFOLD' : 'EXIT CAGE',
+          sub: hint.reason || '1E UNLOCK',
+          maxW: 136,
+        });
       }
     }
 

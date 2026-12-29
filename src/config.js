@@ -4,6 +4,7 @@ export const PROTECT_KEYS = new Set([
   'crab-save',
   'crab-save-2',
   'crab-save-3',
+  'crab-save-4',
   'crab-loop',
   'crab-hard',
   'crab-dark',
@@ -17,6 +18,8 @@ export const PROTECT_KEYS = new Set([
   'crab-lang',
   'crab-tape',
   'crab-room',
+  'crab-room-on',
+  'crab-room-pub',
   'fishing-crab-master-v1',
 ]);
 

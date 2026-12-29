@@ -11,6 +11,7 @@ import { PLANNERS } from './modes/index.js';
 import { ch1HardMode } from './modes/ch1Hard.js';
 import { evalTabCardValue, checkCh2TabLethal, decideCh2TabAction } from './modes/ch2.js';
 import { decideCh3LeverAction } from './modes/ch3.js';
+import { decideCh4PreAction } from './modes/ch4.js';
 import { adaptBattle, chooseBestCoopMate, chooseBestShieldGiftMate, V7_MATE_TO_CARDS } from './remote.js';
 
 const MATE_TARGET_CARDS = new Set(['p_ward', 'p_undo', 'p_power', 'p_review', 'p_canary']);
@@ -388,6 +389,10 @@ export function createAutoBattle(H, S, env = {}) {
       }
     }
 
+    // 5a. Chapter 4 interactive UI actions (`perm` permission answer / `cage` buyout)
+    const ch4PreAct = decideCh4PreAction({ H: effH, S, helpers, b, alive, ctx, candidates });
+    if (ch4PreAct) return finalizeAction(ch4PreAct, buildTrace(ch4PreAct));
+
     // 5b. Thin local combination planners (exact multi-card lethal & unified threshold interrupts)
     let plannerResult = null;
     for (const planner of PLANNERS) {
@@ -646,6 +651,25 @@ export function createAutoBattle(H, S, env = {}) {
       }
       if (rawB.pullLever?.()) {
         bv.pump();
+        return true;
+      }
+      return false;
+    }
+
+    if (action.type === 'answer') {
+      if (typeof rawB.answer === 'function') {
+        rawB.answer(Boolean(action.yes));
+        if (!rawB.far) bv.pump?.();
+        markRemoteSent();
+        return true;
+      }
+      return false;
+    }
+
+    if (action.type === 'buyOut') {
+      if (typeof rawB.buyOut === 'function' && rawB.buyOut(action.key)) {
+        if (!rawB.far) bv.pump?.();
+        markRemoteSent();
         return true;
       }
       return false;

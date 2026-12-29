@@ -231,6 +231,47 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
     if (id === 'st_halving' && profile.aliveBossCount >= 1) add(14, 'Boss Half-HP');
   }
 
+  // Chapter 4 (`adb` / `filt` / `rev` / `nat`) synergies
+  if (id === 'bl_skip') {
+    if (profile.noJunk || (!profile.hasCh4SoftJunk && !profile.hasJunkMakers && profile.junks === 0)) {
+      add(-24, 'No Junk');
+    } else {
+      add(12, 'Junk -> Energy');
+    }
+  } else if (id === 'bl_dns') {
+    if (!profile.isCh4 || profile.noJunk) add(-38, profile.noJunk ? 'No Junk On' : 'Ch4 Only');
+    else if (profile.hasCh4SoftJunk || profile.hasJunkMakers) add(14, 'Negates Junk');
+  } else if (id === 'bl_hosts') {
+    if (profile.hasCh4SoftJunk && !profile.noJunk) add(10, 'Cleans Soft Junk');
+  } else if (id === 'bl_wall') {
+    if (profile.noJunk) add(-10, 'No Junk');
+    else if (profile.hasCh4SoftJunk || profile.hasJunkMakers) add(10, 'Junk Block');
+  } else if (normId === 'bl_reader' || normId === 'nt_desktop') {
+    if (profile.hasCh4Ui) add(12, 'Clears Ch4 UI');
+  } else if (id === 'rv_replay') {
+    if (!profile.isCh4) add(-32, 'Ch4 Only');
+    else if (profile.bigSingleHits >= 2 || profile.highCost >= 2) add(12, 'Replays Bomb');
+  } else if (id === 'ad_uninstall') {
+    if (profile.hasCh4Minions) add(16, 'Kills Minions');
+  } else if (id === 'ad_freeze') {
+    if (profile.hasMultiHitFoes || profile.hasZombies || profile.aliveBossCount >= 1) add(12, 'Cancels Intent');
+  } else if (id === 'ad_root') {
+    if (profile.hasShell || profile.hasCh4BlockOrShell) add(16, 'Pierces Shell');
+  } else if (normId === 'ad_flash') {
+    if (profile.hasShell || profile.hasCh4BlockOrShell || profile.hasDodge) {
+      add(12, profile.hasDodge ? 'Raw Hits Dodge' : 'Pierces Shell');
+    }
+  } else if (id === 'rv_unpack') {
+    if (profile.hasShell) add(16, 'Peels Shell');
+    else add(-10, 'No Shell Foes');
+  } else if (id === 'rv_hook') {
+    if (profile.hasShell || profile.hasCh4BlockOrShell) add(12, 'Steals Block');
+  } else if (id === 'rv_mitm') {
+    if (profile.hasShell || profile.hasCh4BlockOrShell) add(14, 'Sniffs Block');
+  } else if (id === 'nt_term') {
+    if (profile.zeroCost >= 3 || profile.draws >= 2 || profile.relics.has('r4_cable')) add(12, 'Plays Scaling');
+  }
+
   // Dark Mode `dk_*` / `dk0_*` & DeepSeek NG+ `ds_*` synergies
   const isUnprimedAttack =
     (normId === 'dk_highbeam' && profile.vulns === 0) ||
@@ -288,7 +329,7 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
   if (
     profile.playerClass === 'ferris' &&
     stats.dmg != null &&
-    ((stats.times || 1) >= 2 || id === 'hand_kata' || id === 'fork_army' || normId === 'fearless' || id === 'p_suite')
+    ((stats.times || 1) >= 2 || id === 'hand_kata' || id === 'fork_army' || normId === 'fearless' || id === 'p_suite' || id === 'nt_term')
   ) {
     add(12, 'Ferris +2/Hit');
   }
@@ -385,10 +426,14 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
 
   // --- 2. Relic Synergies ---
   if (profile.relics.has('keyboard') && (stats.times || 1) >= 3 && stats.dmg != null) add(14, 'Keyboard Hit');
-  if (profile.relics.has('rgb') && (stats.times || 1) >= 3 && stats.dmg != null) add(10, 'RGB Multi-Hit');
-  if ((profile.relics.has('usb') || profile.relics.has('lambda')) && costNum >= 2) add(10, '2E+ Relic');
-  if ((profile.relics.has('dongle') || profile.relics.has('thermal')) && costNum === 0) add(9, '0-Cost Engine');
-  if (profile.relics.has('gpl') && (id === 'ds_open' || id === 'ds_distill' || normId === 'clone' || normId === 'fork_fork' || normId === 'fork_upstream' || id === 'fork_star')) {
+  if (profile.relics.has('rgb') && (((stats.times || 1) >= 3 && stats.dmg != null) || id === 'nt_term')) add(10, 'RGB Multi-Hit');
+  if ((profile.relics.has('usb') && !def.late) || profile.relics.has('lambda')) {
+    if (costNum >= 2) add(10, '2E+ Relic');
+  }
+  if ((profile.relics.has('dongle') || profile.relics.has('thermal') || profile.relics.has('r4_cable')) && costNum === 0) {
+    add(9, '0-Cost Engine');
+  }
+  if (profile.relics.has('gpl') && (id === 'ds_open' || id === 'ds_distill' || id === 'ad_sideload' || id === 'rv_replay' || normId === 'clone' || normId === 'fork_fork' || normId === 'fork_upstream' || id === 'fork_star')) {
     add(8, 'GPL Temp');
   }
   // Future-proof `clone` infinite loop & `clone`+`fork_fork+` super-loop synergies (gated on live `pickOf` probes)
@@ -427,15 +472,20 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
   // --- 3. Deck Balance & Curve Needs ---
   const blockRatio = profile.deckSize ? profile.blocks / profile.deckSize : 0;
   const atkRatio = profile.deckSize ? profile.attacks / profile.deckSize : 0;
-  const cardBlock = (stats.block || 0) + (stats.tb || 0) + (profile.isCoop ? (stats.mb || 0) : 0);
+  const cardBlock = (stats.block || 0) + (stats.tb || 0) + (profile.isCoop ? (stats.mb || 0) : 0) + (normId === 'nt_desktop' ? (stats.v || 0) : 0);
   const cardDraw = (id === 'op_rush' ? 0 : (stats.draw || 0)) + (stats.td || 0);
-  const cardEn = (id === 'op_last' ? 0 : (stats.en || 0)) + (stats.e || 0) + (profile.isCoop ? (stats.me || 0) : 0) + (id === 'dk_ups' ? 2 : 0);
+  const cardEn =
+    (id === 'op_last' || id === 'bl_skip' ? 0 : (stats.en || 0)) +
+    (stats.e || 0) +
+    (profile.isCoop ? (stats.me || 0) : 0) +
+    (id === 'dk_ups' ? 2 : 0) +
+    (id === 'ad_unlock' ? (stats.v || 1) : 0);
   const cardHeal = (stats.heal || 0) + (stats.th || 0);
   const cardGen =
-    id === 'ds_open' || id === 'ds_distill' || normId === 'clone' || normId === 'fork_fork' || normId === 'fork_upstream' || id === 'x_paste'
-      ? (stats.n || stats.copies || 1)
+    id === 'ds_open' || id === 'ds_distill' || id === 'ad_sideload' || id === 'rv_replay' || normId === 'clone' || normId === 'fork_fork' || normId === 'fork_upstream' || id === 'x_paste'
+      ? (stats.n || stats.copies || stats.cards || 1)
       : 0;
-  const isDefenseUtility = id === 't_double' || id === 't_anchor' || id === 't_freeze' || id === 'd_catch';
+  const isDefenseUtility = id === 't_double' || id === 't_anchor' || id === 't_freeze' || id === 'd_catch' || normId === 'nt_desktop' || id === 'bl_dns' || id === 'rv_mitm';
   const isAoe = !isUnprimedAttack && def.target === 'all' && (stats.dmg != null || baseId === 'gc');
   const effAtk = !isUnprimedAttack && def.type === 'attack';
 
@@ -464,7 +514,8 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
       normId !== 'dk_shutdown' &&
       normId !== 'dk_nap' &&
       id !== 'ds_upper' &&
-      id !== 'op_last';
+      id !== 'op_last' &&
+      id !== 'bl_skip';
     if (isImmediateZeroEn && profile.hasXCostFinisher) {
       add(12, 'X-Cost Fuel');
     }
@@ -494,7 +545,12 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
     id !== 'dk_crowbar' &&
     id !== 'ds_charge' &&
     id !== 'fork_alt' &&
-    id !== 'p_review';
+    id !== 'p_review' &&
+    id !== 'rv_hook' &&
+    id !== 'rv_unpack' &&
+    id !== 'ad_uninstall' &&
+    normId !== 'ad_flash' &&
+    id !== 'rv_key';
   if (isPureDamageAttack) {
     if (isAoe && profile.aoes >= 3) {
       add(-6, 'Enough AoE');
@@ -572,11 +628,11 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
     }
   }
   if (profile.hasThorns && !profile.godMode) {
-    if (effAtk && (stats.times || 1) >= 3 && (stats.dmg || 0) <= 6) add(-12, 'Eats Thorns');
+    if ((effAtk && (stats.times || 1) >= 3 && (stats.dmg || 0) <= 6) || id === 'nt_term') add(-12, 'Eats Thorns');
     if (stats.riir != null && def.type !== 'attack') add(8, 'Bypasses Thorns');
   }
   if (profile.hasViberust && normId === 'inj_err') add(20, 'Vibe Counter');
-  if (profile.hasAgent && (id === 'inj_system' || (stats.confuse || 0) > 0)) add(14, 'Agent Counter');
+  if (profile.hasAgent && (id === 'inj_system' || (stats.confuse || 0) > 0 || (stats.conf || 0) > 0)) add(14, 'Agent Counter');
   if (profile.hasSwarmOrBossAdds && isAoe && profile.aoes < 2) {
     addAtkCounter(Math.round(12 * aoeScale), 'AoE Clear');
   }
@@ -609,6 +665,7 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
     (stats.vuln || 0) > 0 ||
     (stats.weak || 0) > 0 ||
     (stats.confuse || 0) > 0 ||
+    (stats.conf || 0) > 0 ||
     (stats.riir || 0) > 0 ||
     baseDelta >= 10 ||
     def.rarity === 'legendary' ||

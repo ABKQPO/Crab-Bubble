@@ -434,6 +434,14 @@ export function installHooks(H, S) {
       };
     }
 
+    if (bp.shake) {
+      const origShake = bp.shake;
+      bp.shake = function (...args) {
+        if (isCheatEnabled(H, S, 'noPopups')) return;
+        return origShake.apply(this, args);
+      };
+    }
+
     if (bp.add) {
       const origAdd = bp.add;
       bp.add = function (id, ...rest) {
@@ -592,6 +600,24 @@ export function installHooks(H, S) {
       wvp.shock = function (...args) {
         if (isCheatEnabled(H, S, 'godMode')) return;
         return origShock.apply(this, args);
+      };
+    }
+    if (wvp.tick) {
+      const origTick = wvp.tick;
+      wvp.tick = function (...args) {
+        // Protect run.hp during Ch4 Mecha real-time boss (`this.mech.tick` directly deducts `ceil(maxHp/6)`)
+        if (this.mech && this.run && isCheatEnabled(H, S, 'godMode')) {
+          const origHp = this.run.hp;
+          const safeFloor = Math.ceil((this.run.maxHp || 60) / 6) + 1;
+          if (origHp > 0 && this.run.hp <= safeFloor) this.run.hp = safeFloor + 1;
+          const res = origTick.apply(this, args);
+          if (this.run.hp !== origHp) {
+            this.run.hp = Math.max(origHp, this.run.hp);
+            try { hud?.(); } catch {}
+          }
+          return res;
+        }
+        return origTick.apply(this, args);
       };
     }
     if (wvp.lightAt) {

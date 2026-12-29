@@ -105,10 +105,17 @@ export function simulateSurvival(H, S, helpers, b, alive, ctx, evalCtx, off, sel
     postDamageSelfHp,
   } = selfCosts;
 
-  // Compute exact end-of-turn HP survival including thorns & `sandwich` counter-hit eating Block before enemy attacks land!
+  // Compute exact end-of-turn HP survival including thorns, `sandwich`, & `reviewer` counter-hits eating Block!
   const reactRaw = reactTriggerNext && !killsAll ? 2 : 0;
   const sandwichRaw = sandwichFirstAtk && def.type === 'attack' && !killsAll ? 3 : 0;
-  const flatBlockableRecoil = recoilRaw + deathBlastRaw + reactRaw + sandwichRaw;
+  const reviewerRaw =
+    ctx.ch4?.reviewerFoe &&
+    !killsAll &&
+    (ctx.ch4.reviewerViolations || 0) < 3 &&
+    ctx.ch4.checkReviewerViolation?.(def, costNum)
+      ? 3
+      : 0;
+  const flatBlockableRecoil = recoilRaw + deathBlastRaw + reactRaw + sandwichRaw + reviewerRaw;
   const passiveCardBlock =
     (def.kw?.includes('move') ? (b.player?.st?.own_system || 0) : 0) +
     (card.temp && b.has?.('gpl') ? 2 : 0) +
@@ -117,9 +124,14 @@ export function simulateSurvival(H, S, helpers, b, alive, ctx, evalCtx, off, sel
     ((b.player?.st?.sig || 0) > 0 && b.playedThisTurn === 2 ? b.player.st.sig : 0);
   const tCheckBlock = baseId === 't_check' ? (curBlock < 10 ? (stats.block || 0) : 0) : (stats.block || 0);
   const archiveBlockNow = debunkCountNow * (b.player?.st?.archive || 0);
+  const rvHookStolenBlock =
+    def.id === 'rv_hook' && targetObj && !hasJsonBug
+      ? Math.min(stats.steal || 8, (targetObj.block || 0) + (targetObj.st?.shell || 0))
+      : 0;
   const cardBlockNow =
     passiveCardBlock +
     archiveBlockNow +
+    rvHookStolenBlock +
     (hasJsonBug
       ? 0
       : tCheckBlock +
@@ -219,7 +231,14 @@ export function simulateSurvival(H, S, helpers, b, alive, ctx, evalCtx, off, sel
             )
           : 0
       : 0;
-  const effectiveEndTurnSelfDmg = Math.max(0, endTurnSelfDmg - panicSellReduced);
+  const dirtyAdReduced =
+    (ctx.dirtyAdInHand || 0) > 0 &&
+    (def.id === 'dirty_ad' ||
+      (def.id === 'bl_hosts' && ctx.ch4?.firstSoftJunk?.id === 'dirty_ad') ||
+      (def.id === 'bl_skip' && evalCtx.pickUid != null && b.hand?.find(h => h.uid === evalCtx.pickUid)?.id === 'dirty_ad'))
+      ? 2
+      : 0;
+  const effectiveEndTurnSelfDmg = Math.max(0, endTurnSelfDmg - panicSellReduced - dirtyAdReduced);
   const ruleSaveAfter = hasRuleSave && !killsAll && !killsLastCite ? remEnergyAfter * 3 : 0;
   const ruleSaveBase = hasRuleSave ? Math.max(0, b.energy) * 3 : 0;
   const projectedEndDmg = killsAll
@@ -246,6 +265,7 @@ export function simulateSurvival(H, S, helpers, b, alive, ctx, evalCtx, off, sel
     passiveCardBlock,
     tCheckBlock,
     archiveBlockNow,
+    rvHookStolenBlock,
     cardBlockNow,
     opLeechHealNow,
     opReapHealNow,

@@ -198,6 +198,7 @@ export function createDamageHelpers(H, S) {
     }
     if (e.id === 'spcx') return !e.landed;
     if (e.id === 'stale') return !e.revived;
+    if (e.id === 'preload') return !e.back;
     return !!(e.def?.revive && !e.revived && !e.again);
   };
 
@@ -257,8 +258,28 @@ export function createDamageHelpers(H, S) {
       // Raw HP halving (`min(max, floor(hp / 2))`) bypasses block & damage modifiers (works through `pages`/`anon`/`peg`/`flip`!)
       return target ? Math.min(stats.max || 50, Math.floor((target.hp || 0) / 2)) : 0;
     }
+    const normDefId = normCardId(def.id);
+    if (def.id === 'ad_uninstall' && target?.def?.minion) {
+      // Raw instant kill of any minion (`damage(target, target.hp, { raw: true })`) — bypasses block, shell, dodge, and modify!
+      return target.hp || 0;
+    }
+    if (
+      def.id === 'rv_key' &&
+      target &&
+      !target.def?.boss &&
+      target.hp <= (target.maxHp || target.hp) * 0.3 &&
+      !(target.st?.shell > 0)
+    ) {
+      // Raw execute on non-boss `<= 30% HP` without shell (`damage(n, n.hp + 99, { raw: true })`)
+      return (target.hp || 0) + 99;
+    }
+    if (normDefId === 'ad_flash') {
+      // `ad_flash` calls `damage(target, outgoing(dmg), { raw: true })` directly — bypasses vuln, dodge, modify (`ceo`/`robotcs`), block, & shell!
+      const triggers = (b.player?.st?.macro ? 2 : 1) * (card?.echo || 1);
+      return b.outgoing(stats.dmg || 18) * triggers;
+    }
     if (target?.id === 'uturn' && (target.st?.flip || 0) > 0) return 0; // Flipped `uturn` heals on hit instead of taking damage!
-    if (normCardId(def.id) === 'dk_highbeam' && !target?.st?.vuln) return 0; // `dk_highbeam`/`dk0_highbeam` hit ONLY vulnerable enemies
+    if (normDefId === 'dk_highbeam' && !target?.st?.vuln) return 0; // `dk_highbeam`/`dk0_highbeam` hit ONLY vulnerable enemies
     const id = def.pic || def.id;
     const k8sHalf =
       target?.id === 'kubernetes' && b.alive().some(e => e.id === 'pod') ? 0.5 : 1;
@@ -270,6 +291,8 @@ export function createDamageHelpers(H, S) {
     const nakedMul = target?.naked ? 1.5 : 1;
     const dodgeFactor = canMissTarget(def, target) ? 0.5 : 1;
     const pegStacks = target?.id === 'stable' ? (target.st?.peg || 0) : 0;
+    const queue4Stacks = target?.id === 'robotcs' ? (target.st?.queue4 || 0) : 0;
+    const ceoOaActive = Boolean(target?.id === 'ceo' && (target.st?.oa || 0) > 0);
     const applyTargetMods = (perHit, totalHits) => {
       if (totalHits <= 0 || perHit <= 0) return 0;
       let hit = perHit;
@@ -279,6 +302,8 @@ export function createDamageHelpers(H, S) {
       if (agentHalf < 1) hit = Math.ceil(hit * agentHalf);
       if (ch3Half < 1) hit = Math.ceil(hit * ch3Half);
       if (hit <= 0) return 0;
+      // CEO OA: any single hit `>= 14` via `hit()` is intercepted into `slip` (0 immediate HP dmg!)
+      if (ceoOaActive && hit >= 14) return 0;
       let sum = 0;
       if (target?.slim) {
         sum = 1 + hit * (totalHits - 1);
@@ -286,6 +311,10 @@ export function createDamageHelpers(H, S) {
         const cappedHits = Math.min(pegStacks, totalHits);
         const freeHits = totalHits - cappedHits;
         sum = cappedHits * Math.min(hit, 8) + freeHits * hit;
+      } else if (queue4Stacks > 0) {
+        const halvedHits = Math.min(queue4Stacks, totalHits);
+        const fullHits = totalHits - halvedHits;
+        sum = halvedHits * Math.ceil(hit / 2) + fullHits * hit;
       } else {
         sum = hit * totalHits;
       }
@@ -356,13 +385,15 @@ export function createDamageHelpers(H, S) {
     const baseDmg =
       id === 'x_idle' && target?.move?.dmg == null
         ? stats.dmg * 3
-        : def.id === 'op_exec' && target && target.hp <= (target.maxHp || target.hp) / 2
-          ? stats.dmg * 2
-          : def.id === 'op_back' && target && target.move?.dmg == null
+        : def.id === 'rv_key' && target && target.hp <= (target.maxHp || target.hp) * 0.3 && !(target.st?.shell > 0)
+          ? stats.dmg * 3
+          : def.id === 'op_exec' && target && target.hp <= (target.maxHp || target.hp) / 2
             ? stats.dmg * 2
-            : def.id === 'op_pop'
-              ? stats.dmg + (target?.st?.vuln || 0) * (stats.per || 6)
-              : stats.dmg;
+            : def.id === 'op_back' && target && target.move?.dmg == null
+              ? stats.dmg * 2
+              : def.id === 'op_pop'
+                ? stats.dmg + (target?.st?.vuln || 0) * (stats.per || 6)
+                : stats.dmg;
     let perHit = b.outgoing(baseDmg);
     if (target?.st?.vuln) perHit = Math.floor(perHit * 1.5);
     const hasFakeInHand = (b.hand || []).some(h => CARDS?.[h.id]?.fake);
@@ -375,15 +406,17 @@ export function createDamageHelpers(H, S) {
       return hpAfter1 > 0 && hpAfter1 * 2 <= maxHp;
     })();
     const baseTimes =
-      id === 'inj_jail' && target?.st?.confuse
-        ? 2
-        : def.id === 'p_suite' && (target?.st?.weak || target?.st?.vuln)
+      def.id === 'nt_term'
+        ? 1 + (b.playedThisTurn || 0)
+        : id === 'inj_jail' && target?.st?.confuse
           ? 2
-          : (def.id === 'fc_source' || def.id === 'fc_image') && hasFakeInHand
+          : def.id === 'p_suite' && (target?.st?.weak || target?.st?.vuln)
             ? 2
-            : lvForceTriggersSecond
+            : (def.id === 'fc_source' || def.id === 'fc_image') && hasFakeInHand
               ? 2
-              : (stats.times || 1);
+              : lvForceTriggersSecond
+                ? 2
+                : (stats.times || 1);
     const times = def.cost === 'X' ? (rawCost === 'X' ? Math.max(0, b.energy) : 0) : baseTimes;
     if (times <= 0) return 0;
     const totalHits = times * (def.type === 'attack' && b.player?.st?.macro ? 2 : 1) * (card?.echo || 1);

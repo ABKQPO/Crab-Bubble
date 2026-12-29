@@ -64,7 +64,7 @@ export function evaluateCard(H, S, helpers, b, alive, ctx, card, { gatedLog = nu
   const stats = getCardStats(b, card, def);
   const rawCost = b.cost(card);
   const costNum = rawCost === 'X' ? b.energy : (Number(rawCost) || 0);
-  const freeHandSlots = Math.max(0, 10 - (b.hand.length - 1));
+  const freeHandSlots = Math.max(0, (ctx.maxHandSize || 10) - (b.hand.length - 1));
   const hasFollowUpAttack = ctx.hasFollowUpAttackAfter(card, costNum);
   const bugs = card.bugs || [];
   const hasJsonBug = bugs.includes('json');
@@ -216,6 +216,7 @@ export function evaluateCard(H, S, helpers, b, alive, ctx, card, { gatedLog = nu
     costNum,
     targetIdx,
     targetObj,
+    pickUid: c.pickUid,
     isCloneLoopPlay,
     blameRawAoeDmg,
     blameKillsAllNow,
@@ -232,6 +233,7 @@ export function evaluateCard(H, S, helpers, b, alive, ctx, card, { gatedLog = nu
   const baseBlock =
     surv.passiveCardBlock +
     surv.archiveBlockNow +
+    (surv.rvHookStolenBlock || 0) +
     surv.tCheckBlock +
     (def.id === 'lv_hedge' && b.flags?.levered ? (stats.block || 0) : 0) +
     (stats.tb || 0) +
@@ -283,11 +285,11 @@ export function evaluateCard(H, S, helpers, b, alive, ctx, card, { gatedLog = nu
   if (!c.specialHandled) {
     // 6a. Universal energy & draw engines
     const immediateEn =
-      baseId === 'later' || def.id === 'dk_shutdown' || def.id === 'dk_nap' || def.id === 'ds_upper' || def.id === 'op_last'
+      baseId === 'later' || def.id === 'dk_shutdown' || def.id === 'dk_nap' || def.id === 'ds_upper' || def.id === 'op_last' || normId === 'nt_offline' || def.id === 'bl_skip'
         ? 0
         : (stats.en || stats.e || 0);
     if (immediateEn > costNum) c.score += 650 + immediateEn * 35;
-    if (baseId === 'later' || def.id === 'dk_shutdown' || def.id === 'dk_nap') {
+    if (baseId === 'later' || def.id === 'dk_shutdown' || def.id === 'dk_nap' || normId === 'nt_offline') {
       c.score += costNum === 0 ? 150 : 95;
     }
     if (effectiveDraw && costNum === 0) {
@@ -466,6 +468,7 @@ export function evaluateCard(H, S, helpers, b, alive, ctx, card, { gatedLog = nu
   c.reason = resolveCardReason(b, ctx, evalCtx, off, surv, {
     giftAllyBlock: c.giftAllyBlock,
     savesForgetBlock: c.savesForgetBlock,
+    bpFeed: c.bpFeed,
   });
   return c;
 }

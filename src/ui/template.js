@@ -127,6 +127,15 @@ export function renderOverlayHtml(styleCss, version = '') {
               <option value="lawyer">[Ops] Legal Counsel</option>
               <option value="purge">[Ops] Purge System</option>
             </optgroup>
+            <optgroup label="Chapter 4">
+              <option value="gradle">[Ch4] Gradle</option>
+              <option value="conductor">[Ch4] Conductor</option>
+              <option value="reviewer">[Ch4] Reviewer</option>
+              <option value="frontend">[Ch4] Senior Frontend</option>
+              <option value="leader">[Ch4] Tech Leader</option>
+              <option value="ceo">[Ch4] CEO</option>
+              <option value="mech">[Ch4] Mecha Ultra Max</option>
+            </optgroup>
             <optgroup label="Dark Mode">
               <option value="madindie">[Dark] Mad Indie</option>
             </optgroup>

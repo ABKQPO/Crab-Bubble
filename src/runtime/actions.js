@@ -12,12 +12,15 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
     RELIC_TEXT,
     RELIC_TEXT2,
     RELIC_TEXT3,
+    RELIC_TEXT4,
     CODEX_LIST,
     CODEX_LIST2,
     CODEX_LIST3,
+    CODEX_LIST4,
     ACH_MAP,
     ACH_MAP2,
     ACH_MAP3,
+    ACH_MAP4,
     ACH_MAP_OPS,
     GATES,
     STATE,
@@ -27,6 +30,7 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
     KEY_SAVE,
     KEY_SAVE2,
     KEY_SAVE3,
+    KEY_SAVE4,
     KEY_LOOP,
     KEY_HARD,
     KEY_DARK,
@@ -51,6 +55,7 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
     fightFinalBoss,
     CH2,
     CH3,
+    CH4,
     OPS,
     SIDE,
     DARK,
@@ -108,11 +113,13 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
                     ? (KEY_OPS || 'crab-ops')
                     : mode === 'rush'
                       ? (KEY_RUSH || 'crab-rush')
-                      : mode === 'ch3'
-                        ? (KEY_SAVE3 || 'crab-save-3')
-                        : mode === 'ch2'
-                          ? (KEY_SAVE2 || 'crab-save-2')
-                          : (KEY_SAVE || 'crab-save');
+                      : mode === 'ch4'
+                        ? (KEY_SAVE4 || 'crab-save-4')
+                        : mode === 'ch3'
+                          ? (KEY_SAVE3 || 'crab-save-3')
+                          : mode === 'ch2'
+                            ? (KEY_SAVE2 || 'crab-save-2')
+                            : (KEY_SAVE || 'crab-save');
       let saved = null;
       try { saved = JSON.parse(store?.getItem(key) || 'null'); } catch {}
       if (mode === 'rush' && saved?.run && SIDE?.rush?.resume) {
@@ -128,6 +135,9 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
       }
       if (mode === 'ops' && OPS?.resume) {
         return OPS.resume(saved);
+      }
+      if (mode === 'ch4' && CH4?.resume) {
+        return CH4.resume(saved);
       }
       if (mode === 'ch3' && CH3?.resume) {
         return CH3.resume(saved);
@@ -179,12 +189,17 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
         round: r?.side === 'rush' ? (r.round || 0) : 0,
         darkLight: r?.dark && !r.dark.slay ? Math.round(r.dark.light ?? 0) : null,
         codexCount: META?.seen?.length ?? 0,
-        codexTotal: (CODEX_LIST?.length ?? 0) + (CODEX_LIST2?.length ?? 0) + (CODEX_LIST3?.length ?? 0),
+        codexTotal:
+          (CODEX_LIST?.length ?? 0) +
+          (CODEX_LIST2?.length ?? 0) +
+          (CODEX_LIST3?.length ?? 0) +
+          (CODEX_LIST4?.length ?? 0),
         achCount: META?.achieved?.length ?? 0,
         achTotal:
           (ACH_MAP ? Object.keys(ACH_MAP).length : 0) +
           (ACH_MAP2 ? Object.keys(ACH_MAP2).length : 0) +
           (ACH_MAP3 ? Object.keys(ACH_MAP3).length : 0) +
+          (ACH_MAP4 ? Object.keys(ACH_MAP4).length : 0) +
           (ACH_MAP_OPS ? Object.keys(ACH_MAP_OPS).length : 0),
       };
     },
@@ -210,6 +225,7 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
               (RELIC_TEXT?.[id] && RELIC_TEXT[id][0]) ||
               (RELIC_TEXT2?.[id] && RELIC_TEXT2[id][0]) ||
               (RELIC_TEXT3?.[id] && RELIC_TEXT3[id][0]) ||
+              (RELIC_TEXT4?.[id] && RELIC_TEXT4[id][0]) ||
               id,
             rarity: RELICS[id].rarity || 'common',
           }))
@@ -229,13 +245,18 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
           : (STATE?.world?.s?.stock || hookStock || r?.lab || r?.stock || null));
       if (!stock) return null;
       const rate = stock.rate || 1;
+      const off = stock.off || 10;
+      const priceOf = base => {
+        const b0 = base || 0;
+        return b0 > 0 ? Math.max(1, Math.round(b0 * rate * off / 10)) : 0;
+      };
       const gold = r?.gold ?? 0;
       const ownedRelics = new Set(r?.relics || []);
       const slots = {};
       if (Array.isArray(stock.cards)) {
         stock.cards.forEach((c, idx) => {
           if (!c || c.sold) return;
-          const price = Math.round((c.price || 0) * rate);
+          const price = priceOf(c.price);
           slots[`A${idx + 1}`] = {
             kind: 'card',
             id: c.id,
@@ -249,7 +270,7 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
       if (Array.isArray(stock.relics)) {
         stock.relics.forEach((rid, idx) => {
           if (!rid || ownedRelics.has(rid)) return;
-          const price = Math.round((RELICS?.[rid]?.price || 0) * rate);
+          const price = priceOf(RELICS?.[rid]?.price);
           slots[`B${idx + 1}`] = {
             kind: 'relic',
             id: rid,
@@ -258,15 +279,15 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
           };
         });
       }
-      const upPrice = Math.round((55 + (stock.upgraded || 0) * 20) * rate);
-      const rmPrice = Math.round((50 + (stock.removed || 0) * 25) * rate);
+      const upPrice = priceOf(55 + (stock.upgraded || 0) * 20);
+      const rmPrice = priceOf(50 + (stock.removed || 0) * 25);
       const upSlot = { kind: 'service', id: 'shop_upgrade', price: upPrice, poor: gold < upPrice };
       const rmSlot = { kind: 'service', id: 'shop_remove', price: rmPrice, poor: gold < rmPrice };
       slots.B3 = upSlot;
       slots.B4 = rmSlot;
       slots.up = upSlot;
       slots.cut = rmSlot;
-      return { gold, rate, slots };
+      return { gold, rate, off: stock.off || 0, slots };
     },
 
     // --- Combat Actions ---
@@ -345,9 +366,15 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
       if (!STATE?.bv?.b) return false;
       const b = STATE.bv.b;
       b.popupCount = 0;
-      for (const k of ['weak', 'vuln', 'forget', 'owe', 'slow', 'rule_atk', 'rule_skill', 'rule_many', 'rule_save', 'notab', 'margin', 'sunburn', 'flash']) {
+      for (const k of [
+        'weak', 'vuln', 'forget', 'owe', 'slow',
+        'rule_atk', 'rule_skill', 'rule_many', 'rule_save',
+        'notab', 'margin', 'sunburn', 'flash',
+        'cage', 'gyro', 'fold', 'perm', 'g_same', 'g_many', 'g_pay',
+      ]) {
         delete b.player.st[k];
       }
+      b.freeUi?.();
       if ((b.player.st.liq || 0) < 0) b.player.st.liq = 0;
       if ((b.player.st.pride || 0) < 0) b.player.st.pride = 0;
       if (b.flags?.front) b.flags.front = null;
@@ -364,7 +391,7 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
         if (e?.st?.holding) delete e.st.holding;
       }
       b.unmask?.();
-      doc?.querySelectorAll('.popup').forEach(el => el.remove());
+      doc?.querySelectorAll('.popup, #ad4').forEach(el => el.remove());
       refreshBattleUI();
       return true;
     },
@@ -554,10 +581,20 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
       if (GATES) {
         for (const g of GATES) STATE.world.s.gates[g.id] = 1;
       }
+      const mapGates = STATE.world.s?.map?.lists?.GATES;
+      if (Array.isArray(mapGates)) {
+        for (const g of mapGates) STATE.world.s.gates[g.id] = 1;
+      }
       if (STATE.run?.ch === 3 || STATE.world?.map?.ch === 3) {
         for (const id of ['tsla', 'clawd', 'hall', 'hotlist', 'deepfake', 'chief', 'office']) {
           STATE.world.s.gates[id] = 1;
         }
+      }
+      if (STATE.run?.ch === 4 || STATE.world?.map?.ch === 4 || STATE.world?.s?.map?.ch === 4) {
+        for (const id of ['gradle', 'conductor', 'reviewer', 'leader', 'qr']) {
+          STATE.world.s.gates[id] = 1;
+        }
+        STATE.world.s.oaDone = true;
       }
       STATE.wv?.sync(true);
       saveRun?.();
@@ -655,6 +692,43 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
         controller.hooks({}).battle({ foe, opening: 'normal' });
         return true;
       }
+      if (bossId === 'mech') {
+        if (!CH4?.resume || !STATE.world) return false;
+        STATE.run.flags = STATE.run.flags || {};
+        STATE.run.flags.out = 1;
+        delete STATE.run.flags.bus;
+        delete STATE.run.flags.done;
+        delete STATE.run.flags.mech;
+        let savedWorld = STATE.world.save();
+        if (!savedWorld?.map?.lists?.FOUNTS) {
+          savedWorld = { ...savedWorld, map: { seed: savedWorld?.map?.seed || 1, lists: { FOUNTS: [] } } };
+        }
+        CH4.resume({ run: STATE.run, world: savedWorld });
+        return true;
+      }
+      if (['gradle', 'conductor', 'reviewer', 'frontend', 'leader', 'ceo'].includes(bossId)) {
+        if (!CH4?.hooks) return false;
+        const isFrontend = bossId === 'frontend';
+        let foe = STATE.world?.s?.foes?.find(f => f.id === bossId);
+        if (foe) {
+          foe.dead = false;
+          if (!foe.ids) foe.ids = [bossId];
+          foe.ai = isFrontend ? 'blocker' : 'boss';
+          if (isFrontend) foe.elite = true;
+        } else {
+          foe = {
+            id: bossId,
+            ids: [bossId],
+            ai: isFrontend ? 'blocker' : 'boss',
+            elite: isFrontend,
+            x: STATE.world?.s?.x ?? 20,
+            z: STATE.world?.s?.z ?? 20,
+            dead: false,
+          };
+        }
+        CH4.hooks({}).battle({ foe, opening: 'normal' });
+        return true;
+      }
       if (['tsla', 'clawd', 'hotlist', 'deepfake', 'chief'].includes(bossId)) {
         if (!CH3?.hooks) return false;
         const defaultIds = bossId === 'tsla' ? ['tsla', 'spcx'] : [bossId];
@@ -697,7 +771,7 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
     unlockCodex() {
       if (isOnlineMode(S)) return 0;
       if (!META || !CODEX_LIST) return 0;
-      for (const id of [...CODEX_LIST, ...(CODEX_LIST2 || []), ...(CODEX_LIST3 || [])]) {
+      for (const id of [...CODEX_LIST, ...(CODEX_LIST2 || []), ...(CODEX_LIST3 || []), ...(CODEX_LIST4 || [])]) {
         if (!META.seen.includes(id)) META.seen.push(id);
       }
       saveMeta?.();
@@ -712,6 +786,7 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
         ...Object.keys(ACH_MAP),
         ...(ACH_MAP2 ? Object.keys(ACH_MAP2) : []),
         ...(ACH_MAP3 ? Object.keys(ACH_MAP3) : []),
+        ...(ACH_MAP4 ? Object.keys(ACH_MAP4) : []),
         ...(ACH_MAP_OPS ? Object.keys(ACH_MAP_OPS) : []),
       ]) {
         if (!META.achieved.includes(id)) META.achieved.push(id);
@@ -727,6 +802,7 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
       if (!META.loop) META.loop = { best: 0, runs: 0 };
       META.ch2 = { ...(META.ch2 || {}), wins: Math.max(1, META.ch2?.wins || 0) };
       META.ch3 = { ...(META.ch3 || {}), wins: Math.max(1, META.ch3?.wins || 0) };
+      META.ch4 = { ...(META.ch4 || {}), wins: Math.max(1, META.ch4?.wins || 0) };
       META.ops = { ...(META.ops || {}), wins: Math.max(1, META.ops?.wins || 0) };
       META.dark = { ...(META.dark || {}), wins: Math.max(1, META.dark?.wins || 0), raw: Math.max(1, META.dark?.raw || 0), harness: true };
       saveMeta?.();
@@ -738,6 +814,7 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
         removeProtectedKey(KEY_SAVE || 'crab-save');
         removeProtectedKey(KEY_SAVE2 || 'crab-save-2');
         removeProtectedKey(KEY_SAVE3 || 'crab-save-3');
+        removeProtectedKey(KEY_SAVE4 || 'crab-save-4');
         removeProtectedKey(KEY_LOOP || 'crab-loop');
         removeProtectedKey(KEY_HARD || 'crab-hard');
         removeProtectedKey(KEY_DARK || 'crab-dark');
@@ -759,6 +836,8 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
         delete META.hard;
         delete META.ch2;
         delete META.ch3;
+        delete META.ch4;
+        delete META.ads;
         delete META.ops;
         delete META.rush;
         delete META.alameda;

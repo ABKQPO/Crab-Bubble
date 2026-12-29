@@ -28,6 +28,8 @@ export function isJunkCard(CARDS, id) {
 
 export const isFakeCard = (CARDS, id) => Boolean(CARDS?.[id]?.fake);
 
+export const isSoftJunkCard = (CARDS, id) => Boolean(CARDS?.[id]?.soft);
+
 export const NON_STACK_POWERS = new Set([
   'static_life',
   'x_runs',
@@ -36,6 +38,7 @@ export const NON_STACK_POWERS = new Set([
   'p_shared',
   'st_diamond',
   'op_four',
+  'ad_root',
 ]);
 
 export const BASIC_FILLERS = new Set([
@@ -62,14 +65,18 @@ export const HARD_BUG_BOOST = {
   rm: 1.25,
 };
 
-// `strip(e)` removes ONLY `e.block`; ONLY `fork_alt` also calls `crackShell(e)` to remove `e.st.shell`!
+// `strip(e)` removes ONLY `e.block`; `rv_hook` peels up to `steal` block+shell via `peel()`;
+// ONLY `fork_alt` calls `crackShell(e)` to instantly zero arbitrary `e.st.shell`!
 export const stripsBlock = id =>
   id === 'fork_alt' ||
   id === 'dk_crowbar' ||
   id === 'ds_charge' ||
   id === 'd_important' ||
   id === 'fc_audit' ||
-  id === 'op_heavy';
+  id === 'op_heavy' ||
+  id === 'rv_hook';
+
+export const peelsShell = id => id === 'rv_unpack' || id === 'rv_hook';
 
 export const cracksShellInstant = id => id === 'fork_alt';
 
@@ -83,7 +90,8 @@ export const isSureOrAoe = def => {
     id === 'ub' ||
     id === 'turbofish' ||
     id === 'd_important' ||
-    id === 'd_todo'
+    id === 'd_todo' ||
+    id === 'ad_flash'
   );
 };
 
