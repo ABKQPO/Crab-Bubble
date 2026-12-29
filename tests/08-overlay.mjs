@@ -4,6 +4,7 @@ import { patchGameCode } from '../src/loader/patcher.js';
 import { DEFAULT_CFG, loadCfg, saveCfg, PROTECT_KEYS } from '../src/config.js';
 import { installHooks } from '../src/runtime/hooks.js';
 import { beginResize, panelSize } from '../src/ui/gestures.js';
+import { statusPlacement } from '../src/ui/statusBar.js';
 import { msgAt } from '../src/lang/index.js';
 
 function testSettings() {
@@ -22,12 +23,16 @@ function testSettings() {
     assert.equal(loadCfg().noAds, false);
     assert.equal(loadCfg().menuWidth, 0);
     assert.equal(loadCfg().menuHeight, 0);
+    assert.equal(loadCfg().statusGameX, -1);
+    assert.equal(loadCfg().statusHomeY, -1);
     data = '{"noShake":true,"noJunk":true}';
     const cfg = loadCfg();
     assert.equal(cfg.noAds, true);
     cfg.noAds = false;
     Object.assign(cfg, panelSize(450, 315));
+    Object.assign(cfg, { statusHomeX: 0, statusHomeY: 1, statusGameX: 0.44, statusGameY: 0.25 });
     saveCfg(cfg);
+    assert.deepEqual(loadCfg(), cfg, 'home and game status positions survive reload independently');
     assert.equal(loadCfg().menuWidth, 450);
     assert.equal(loadCfg().menuHeight, 315);
     assert.equal(loadCfg().noAds, false);
@@ -38,6 +43,25 @@ function testSettings() {
   } finally {
     if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
     else delete globalThis.localStorage;
+  }
+}
+
+function testStatusBar() {
+  const view = { left: -16, top: -14, width: 1400, height: 860 };
+  const slot = { left: 400, right: 1084, center: 19, edge: 1368, bottom: 38 };
+  const anchored = statusPlacement(view, slot, 240, 38, -1, -1);
+  assert.equal(anchored.left + view.left + 6 + 240, slot.right);
+  assert.equal(anchored.top + view.top + 6, 0);
+  assert.equal(anchored.scale, 1);
+  assert.deepEqual(statusPlacement(view, slot, 240, 38, 1.1, 0), anchored);
+  const busy = { ...slot, left: slot.right - 60 };
+  const below = statusPlacement(view, busy, 240, 38, -1, -1);
+  assert.ok(below.top + view.top + 6 > slot.bottom, 'wrap under the buttons when relics take up the row');
+  for (const width of [1400, 844, 215]) {
+    const saved = statusPlacement({ ...view, width }, busy, 240, 38, 1, 0.5);
+    assert.equal(saved.left, saved.rangeX);
+    assert.equal(saved.top, saved.rangeY / 2);
+    assert.ok(saved.left + 240 * saved.scale + 12 <= width);
   }
 }
 
@@ -201,6 +225,7 @@ export async function run() {
   assert.deepEqual(panelSize(912, 320, 510, 700), { menuWidth: 510, menuHeight: 320 });
   assert.equal(msgAt('ui.no_ads', 'en_US'), 'No Ads');
   testSettings();
+  testStatusBar();
   testResizeFrames();
   await testAdRules();
   await testVendingAds();

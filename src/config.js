@@ -54,6 +54,10 @@ export const DEFAULT_CFG = {
   menuCollapsed: false,
   menuWidth: 0,
   menuHeight: 0,
+  statusHomeX: -1,
+  statusHomeY: -1,
+  statusGameX: -1,
+  statusGameY: -1,
   activeTab: 'combat',
 };
 
