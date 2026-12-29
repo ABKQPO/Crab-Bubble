@@ -259,8 +259,11 @@ console.log('\n=== 3. Functional Bridge Hooks & Auto-Resume Verification ===');
     _bind(api) { boundApi = api; },
   };
 
+  const nativeCard = { name: 'Live card', cost: 2, text: 'Live description' };
   mockSymbols.LOCALE_TR = value => 'native:' + value;
   mockSymbols.UI_TEXT = { chapters: { one: { line: 'Test chapter' } }, enemyName: id => 'Enemy ' + id };
+  mockSymbols.describeCard = card => ({ ...nativeCard, up: card.up });
+  mockSymbols.renderFace = card => card;
   RELIC_TEXT4.r4_keycap[1] = 'Live relic description';
   attachCrabHookBridge(mockH, mockSymbols, env);
   assert.ok(boundApi, 'bridge bound cleanly');
@@ -270,6 +273,9 @@ console.log('\n=== 3. Functional Bridge Hooks & Auto-Resume Verification ===');
   assert.equal(labels.chapters, mockSymbols.UI_TEXT.chapters);
   assert.equal(labels.enemyName('react'), 'Enemy react');
   assert.equal(labels.codex.one, mockSymbols.CODEX_LIST);
+  const original = Object.freeze({ id: 'println', up: true, slop: 1 });
+  assert.equal(boundApi.extended.describeCard(original).text, nativeCard.text);
+  assert.equal(boundApi.extended.previewFace(original).name, nativeCard.name);
   assert.equal(boundApi.getRelics().find(r => r.id === 'r4_keycap').text, 'Live relic description');
 
   // Check battle hooks

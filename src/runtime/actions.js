@@ -1,3 +1,4 @@
+import { msg } from '../lang/index.js';
 // Runtime actions exposed to the ImGui overlay: Combat, Deck, Relics, World/Run, Bosses, Meta, Saves.
 // All balance-affecting actions are blocked in Online Co-op mode (`isOnlineMode`).
 
@@ -103,7 +104,67 @@ export function createActions(
     }
   };
 
+  // 仅处理本机单人冒险。临时效果随战斗结束。
+  const local = () => !isOnlineMode(S);
+  function scene() {
+    const view = STATE?.bv,
+      b = view?.b;
+    if (!local() || !b || b.over || b.far) return {};
+    const units = [b.player, ...(b.enemies || []).filter(e => e.alive && !e.def?.screen && e.st)];
+    return {
+      view,
+      b,
+      units,
+      busy:
+        view.locked ||
+        view.pumping ||
+        view.drag ||
+        b.paused ||
+        b.inspector ||
+        b.flags?.compile ||
+        b.log?.length ||
+        b.player.hp <= 0,
+    };
+  }
+  function repaint() {
+    const { view, b } = scene();
+    if (b) {
+      const snap = b.snap();
+      if (view.live?.on) view.fresh = snap;
+      view.render(snap);
+    }
+    if (STATE?.run) hud?.(b);
+  }
+  function checkedBattle() {
+    const state = scene();
+    if (!state.b || state.busy) throw Error(msg('ui.error.not_playable'));
+    return state;
+  }
+  function describeCard(card) {
+    if (!CARDS?.[card.id] || typeof S.describeCard !== 'function') return;
+    try {
+      return S.describeCard({ ...card, mask: null, slop: 0 });
+    } catch {
+      return undefined;
+    }
+  }
+
+  function previewFace(card, live) {
+    if (!CARDS?.[card.id] || !S.renderFace) return;
+    // Never change the game's card, battle snapshot or the hard mode glossary.
+    const src = live?.id === card.id && !live.mask ? live : describeCard(card);
+    if (!src) return;
+    return S.renderFace({ ...src, playable: true, slop: 0, pad: [], text: src.plain || src.text });
+  }
+  const extended = {
+    scene,
+    describeCard,
+    previewFace,
+    info: id => CARDS?.[id],
+  };
+
   return {
+    extended,
     applySpeed,
     syncDarkMode,
     stepAutoBattle,
@@ -229,14 +290,23 @@ export function createActions(
 
     getCards: () =>
       CARDS
-        ? Object.entries(CARDS).map(([id, def]) => ({
-            id,
-            name: def.name || id,
-            cost: def.cost,
-            rarity: def.rarity || 'common',
-            school: def.school || 'neutral',
-            canUp: !!def.up,
-          }))
+        ? // Include non-enumerable production variants. Older definitions may not carry an id.
+          Object.getOwnPropertyNames(CARDS)
+            .filter(id => {
+              const def = CARDS[id];
+              return def && typeof def === 'object' && (def.id === id || (def.id == null && def.name));
+            })
+            .map(id => {
+              const def = CARDS[id];
+              return {
+                id,
+                name: def.name || id,
+                cost: def.cost,
+                rarity: def.rarity || 'common',
+                school: def.school || 'neutral',
+                canUp: !!def.up,
+              };
+            })
         : [],
 
     getRelics: () =>
