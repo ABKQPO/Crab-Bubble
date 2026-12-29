@@ -5,7 +5,12 @@ import { isJunkCard } from './cards/meta.js';
 import { isOnlineMode } from './online.js';
 import { evaluateChoices, evaluateForgeResult } from './advisor/index.js';
 
-export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, stepAutoQte, getBattleHint }, env = {}) {
+export function createActions(
+  H,
+  S,
+  { applySpeed, syncDarkMode, stepAutoBattle, stepAutoQte, getBattleHint },
+  env = {},
+) {
   const {
     CARDS,
     RELICS,
@@ -63,9 +68,23 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
     LOCALE_TR,
   } = S;
 
-  const doc = env.doc !== undefined ? env.doc : (typeof document !== 'undefined' ? document : null);
-  const store = env.storage !== undefined ? env.storage : (typeof localStorage !== 'undefined' ? localStorage : null);
-  const loc = env.loc !== undefined ? env.loc : (typeof location !== 'undefined' ? location : null);
+  const statusName = key => S.statusDefs?.[key]?.name;
+  const gameText = {
+    ...S.UI_TEXT,
+    statusName,
+    cardName: id => CARDS?.[id]?.name,
+    cardTerm: id => CARDS?.[id]?.tip?.[0],
+    codex: { one: CODEX_LIST, two: CODEX_LIST2, three: CODEX_LIST3, four: CODEX_LIST4 },
+  };
+
+  // Definition tables are fixed for the lifetime of one attached game.
+  const codexTotal = Object.values(gameText.codex).reduce((n, list) => n + (list?.length || 0), 0);
+  const achTotal = ACH_ALL ? Object.keys(ACH_ALL).length :
+    [ACH_MAP, ACH_MAP2, ACH_MAP3, ACH_MAP4, ACH_MAP_OPS].reduce((n, table) => n + (table ? Object.keys(table).length : 0), 0);
+
+  const doc = env.doc !== undefined ? env.doc : typeof document !== 'undefined' ? document : null;
+  const store = env.storage !== undefined ? env.storage : typeof localStorage !== 'undefined' ? localStorage : null;
+  const loc = env.loc !== undefined ? env.loc : typeof location !== 'undefined' ? location : null;
   const removeProtectedKey = k => {
     if (typeof H._removeItem === 'function') H._removeItem(k);
     else store?.removeItem?.(k);
@@ -73,10 +92,14 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
 
   const refreshBattleUI = () => {
     if (STATE?.bv?.b) {
-      try { STATE.bv.render(STATE.bv.b.snap()); } catch {}
+      try {
+        STATE.bv.render(STATE.bv.b.snap());
+      } catch {}
     }
     if (STATE?.run && hud) {
-      try { hud(STATE.bv?.b); } catch {}
+      try {
+        hud(STATE.bv?.b);
+      } catch {}
     }
   };
 
@@ -89,6 +112,8 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
     evaluatePicks: (kind, items, opts) => evaluateChoices(H, S, kind, items, opts),
     evaluateForge: (cardId, bugs, opts) => evaluateForgeResult(H, S, cardId, bugs, opts),
     getLocaleTranslator: () => (typeof LOCALE_TR === 'function' ? LOCALE_TR : null),
+    getGameText: () => gameText,
+    isOnline: () => isOnlineMode(S),
     getDeckSnapshot: () =>
       (STATE?.run?.deck || []).map(c => ({
         id: c.id,
@@ -101,17 +126,17 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
     async resumeRun(mode) {
       const key =
         mode === 'loop'
-          ? (KEY_LOOP || 'crab-loop')
+          ? KEY_LOOP || 'crab-loop'
           : mode === 'hard'
-            ? (KEY_HARD || 'crab-hard')
+            ? KEY_HARD || 'crab-hard'
             : mode === 'dark-ng'
-              ? (KEY_DARK_NG || 'crab-dark-ng')
+              ? KEY_DARK_NG || 'crab-dark-ng'
               : mode === 'dark-raw'
-                ? (KEY_DARK_RAW || 'crab-dark-0')
+                ? KEY_DARK_RAW || 'crab-dark-0'
                 : mode === 'dark'
-                  ? (KEY_DARK || 'crab-dark')
+                  ? KEY_DARK || 'crab-dark'
                   : mode === 'ops'
-                    ? (KEY_OPS || 'crab-ops')
+                    ? KEY_OPS || 'crab-ops'
                     : mode === 'rush'
                       ? (KEY_RUSH || 'crab-rush')
                       : mode === 'ch4'
@@ -122,15 +147,21 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
                             ? (KEY_SAVE2 || 'crab-save-2')
                             : (KEY_SAVE || 'crab-save');
       let saved = null;
-      try { saved = JSON.parse(store?.getItem(key) || 'null'); } catch {}
+      try {
+        saved = JSON.parse(store?.getItem(key) || 'null');
+      } catch {}
       if (mode === 'rush' && saved?.run && SIDE?.rush?.resume) {
-        try { audioUnlock?.(); } catch {}
+        try {
+          audioUnlock?.();
+        } catch {}
         return SIDE.rush.resume(saved);
       }
       if (!saved?.run || !saved?.world || !adopt || !openMap) {
         return title ? title(true) : undefined;
       }
-      try { audioUnlock?.(); } catch {}
+      try {
+        audioUnlock?.();
+      } catch {}
       if ((mode === 'dark' || mode === 'dark-ng' || mode === 'dark-raw') && DARK?.resume) {
         return DARK.resume(saved);
       }
@@ -187,22 +218,12 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
         maxEnergy: inBattle ? (snap ? (snap.maxEnergy ?? 3) : b.maxEnergy) : 0,
         block: inBattle ? (bPlayer?.block ?? 0) : 0,
         depth: r?.loop?.depth ?? 0,
-        round: r?.side === 'rush' ? (r.round || 0) : 0,
+        round: r?.side === 'rush' ? r.round || 0 : 0,
         darkLight: r?.dark && !r.dark.slay ? Math.round(r.dark.light ?? 0) : null,
         codexCount: META?.seen?.length ?? 0,
-        codexTotal:
-          (CODEX_LIST?.length ?? 0) +
-          (CODEX_LIST2?.length ?? 0) +
-          (CODEX_LIST3?.length ?? 0) +
-          (CODEX_LIST4?.length ?? 0),
+        codexTotal,
         achCount: META?.achieved?.length ?? 0,
-        achTotal: ACH_ALL
-          ? Object.keys(ACH_ALL).length
-          : (ACH_MAP ? Object.keys(ACH_MAP).length : 0) +
-            (ACH_MAP2 ? Object.keys(ACH_MAP2).length : 0) +
-            (ACH_MAP3 ? Object.keys(ACH_MAP3).length : 0) +
-            (ACH_MAP4 ? Object.keys(ACH_MAP4).length : 0) +
-            (ACH_MAP_OPS ? Object.keys(ACH_MAP_OPS).length : 0),
+        achTotal,
       };
     },
 
@@ -238,13 +259,12 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
       const modalStock = Array.isArray(MODALS)
         ? [...MODALS].reverse().find(m => m?.props?.stock)?.props?.stock || null
         : null;
-      const hookStock =
-        typeof STATE?.wv?.hooks?.stock === 'function' ? STATE.wv.hooks.stock() : null;
+      const hookStock = typeof STATE?.wv?.hooks?.stock === 'function' ? STATE.wv.hooks.stock() : null;
       const stock =
         modalStock ||
         (!STATE?.wv && (r?.lab || r?.stock)
-          ? (r.lab || r.stock)
-          : (STATE?.world?.s?.stock || hookStock || r?.lab || r?.stock || null));
+          ? r.lab || r.stock
+          : STATE?.world?.s?.stock || hookStock || r?.lab || r?.stock || null);
       if (!stock) return null;
       const rate = stock.rate || 1;
       const off = stock.off || 10;
@@ -318,7 +338,10 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
         b.flags.val.v = 0;
         if (typeof b.valCheck === 'function') b.valCheck();
         if (!b.over) {
-          for (const e of b.enemies) { e.hp = 0; e.alive = false; }
+          for (const e of b.enemies) {
+            e.hp = 0;
+            e.alive = false;
+          }
           b.win();
         }
         bv.pump();
@@ -427,7 +450,10 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
       if (!STATE?.run || !CARDS) return 0;
       let cnt = 0;
       for (const c of STATE.run.deck) {
-        if (!c.up && CARDS[c.id]?.up) { c.up = true; cnt++; }
+        if (!c.up && CARDS[c.id]?.up) {
+          c.up = true;
+          cnt++;
+        }
       }
       if (STATE.bv?.b) {
         for (const pile of [STATE.bv.b.hand, STATE.bv.b.draw_, STATE.bv.b.discard, STATE.bv.b.exhaust]) {
@@ -640,16 +666,21 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
         const controller = useDark ? DARK : CH2;
         if (!controller?.hooks) return false;
         const defaultIds =
-          !useDark && bossId === 'painter'
-            ? ['painter', 'fan_sign', 'fan_torch', 'fan_sign', 'fan_torch']
-            : [bossId];
+          !useDark && bossId === 'painter' ? ['painter', 'fan_sign', 'fan_torch', 'fan_sign', 'fan_torch'] : [bossId];
         let foe = STATE.world?.s?.foes?.find(f => f.id === bossId);
         if (foe) {
           foe.dead = false;
           if (!foe.ids) foe.ids = defaultIds;
           foe.ai = 'boss';
         } else {
-          foe = { id: bossId, ids: defaultIds, ai: 'boss', x: STATE.world?.s?.x ?? 20, z: STATE.world?.s?.z ?? 20, dead: false };
+          foe = {
+            id: bossId,
+            ids: defaultIds,
+            ai: 'boss',
+            x: STATE.world?.s?.x ?? 20,
+            z: STATE.world?.s?.z ?? 20,
+            dead: false,
+          };
         }
         controller.hooks({}).battle({ foe, opening: 'normal' });
         return true;
@@ -742,7 +773,14 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
           if (!foe.ids) foe.ids = defaultIds;
           foe.ai = 'boss';
         } else {
-          foe = { id: bossId, ids: defaultIds, ai: 'boss', x: STATE.world?.s?.x ?? 20, z: STATE.world?.s?.z ?? 20, dead: false };
+          foe = {
+            id: bossId,
+            ids: defaultIds,
+            ai: 'boss',
+            x: STATE.world?.s?.x ?? 20,
+            z: STATE.world?.s?.z ?? 20,
+            dead: false,
+          };
         }
         CH3.hooks({}).battle({ foe, opening: 'normal' });
         return true;
@@ -755,7 +793,14 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
           if (!foe.ids) foe.ids = [bossId];
           foe.ai = 'boss';
         } else {
-          foe = { id: bossId, ids: [bossId], ai: 'boss', x: STATE.world?.s?.x ?? 20, z: STATE.world?.s?.z ?? 20, dead: false };
+          foe = {
+            id: bossId,
+            ids: [bossId],
+            ai: 'boss',
+            x: STATE.world?.s?.x ?? 20,
+            z: STATE.world?.s?.z ?? 20,
+            dead: false,
+          };
         }
         CH2.hooks({}).battle({ foe, opening: 'normal' });
         return true;
@@ -811,7 +856,12 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
       META.ch3 = { ...(META.ch3 || {}), wins: Math.max(1, META.ch3?.wins || 0) };
       META.ch4 = { ...(META.ch4 || {}), wins: Math.max(1, META.ch4?.wins || 0) };
       META.ops = { ...(META.ops || {}), wins: Math.max(1, META.ops?.wins || 0) };
-      META.dark = { ...(META.dark || {}), wins: Math.max(1, META.dark?.wins || 0), raw: Math.max(1, META.dark?.raw || 0), harness: true };
+      META.dark = {
+        ...(META.dark || {}),
+        wins: Math.max(1, META.dark?.wins || 0),
+        raw: Math.max(1, META.dark?.raw || 0),
+        harness: true,
+      };
       saveMeta?.();
     },
 
@@ -850,7 +900,9 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
         delete META.alameda;
         delete META.dark;
       }
-      try { removeProtectedKey(KEY_META || 'crab-meta'); } catch {}
+      try {
+        removeProtectedKey(KEY_META || 'crab-meta');
+      } catch {}
       saveMeta?.();
     },
   };

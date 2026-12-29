@@ -259,8 +259,16 @@ console.log('\n=== 3. Functional Bridge Hooks & Auto-Resume Verification ===');
     _bind(api) { boundApi = api; },
   };
 
+  mockSymbols.LOCALE_TR = value => 'native:' + value;
+  mockSymbols.UI_TEXT = { chapters: { one: { line: 'Test chapter' } }, enemyName: id => 'Enemy ' + id };
   attachCrabHookBridge(mockH, mockSymbols, env);
   assert.ok(boundApi, 'bridge bound cleanly');
+  assert.equal(boundApi.getLocaleTranslator()('test'), 'native:test');
+  const labels = boundApi.getGameText();
+  assert.equal(labels, boundApi.getGameText(), 'one stable game object for the advisor cache');
+  assert.equal(labels.chapters, mockSymbols.UI_TEXT.chapters);
+  assert.equal(labels.enemyName('react'), 'Enemy react');
+  assert.equal(labels.codex.one, mockSymbols.CODEX_LIST);
 
   // Check battle hooks
   assert.equal(battle.cost({ id: 'println' }), 0, 'infEnergy makes card cost 0');
