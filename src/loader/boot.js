@@ -77,7 +77,7 @@ function ensureStylesheets(urls) {
 
 function flushActiveRunSave() {
   let mode = null;
-  if (document.getElementById('ui') && !document.getElementById('ide')) {
+  if (document.getElementById('ui') && !document.getElementById('ide') && !document.getElementById('home')) {
     const probeSet = Storage.prototype.setItem;
     Storage.prototype.setItem = function (k, v) {
       if (this === localStorage) {

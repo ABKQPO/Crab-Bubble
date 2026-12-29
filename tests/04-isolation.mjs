@@ -151,22 +151,23 @@ console.log('\n=== 4. Audio, rAF & Storage Isolation Verification ===');
   iso.safeRemoveItem('crab-room');
   assert.equal(written.has('crab-room'), false, 'safeRemoveItem removes protected key when called by patched module');
 
-  // Verify cleanupOldDom cleans up V15 `#quick`, `#snow`, V16 `#cage4`, `#ad4`, `.slophost`, and `rush`/`desk` body classes
+  // Verify cleanupOldDom cleans up V15 `#quick`, `#snow`, V16 `#cage4`, `#ad4`, `.slophost`, V17 `#home`, and `rush`/`desk` body classes
   let quickRemoved = 0;
   let removedBodyClasses = [];
   const quickNode = { id: 'quick', remove() { quickRemoved++; } };
   const snowNode = { id: 'snow', remove() { quickRemoved++; } };
   const cageNode = { id: 'cage4', remove() { quickRemoved++; } };
   const adNode = { id: 'ad4', remove() { quickRemoved++; } };
+  const homeNode = { id: 'home', remove() { quickRemoved++; } };
   const slopNode = { id: '', classList: { contains: c => c === 'slophost' }, remove() { quickRemoved++; } };
   const keepNode = { id: 'crabhook-adv-root', remove() { quickRemoved -= 100; } };
   const origDocBody = fakeDoc.body;
   fakeDoc.body = {
-    children: [quickNode, snowNode, cageNode, adNode, slopNode, keepNode],
+    children: [quickNode, snowNode, cageNode, adNode, homeNode, slopNode, keepNode],
     classList: { remove: (...cls) => removedBodyClasses.push(...cls) },
   };
   iso.cleanupOldDom(false);
-  assert.equal(quickRemoved, 5, 'cleanupOldDom removes stale V15/V16 #quick, #snow, #cage4, #ad4, .slophost without touching overlay root');
+  assert.equal(quickRemoved, 6, 'cleanupOldDom removes stale V15/V16/V17 #quick, #snow, #cage4, #ad4, #home, .slophost without touching overlay root');
   assert.ok(removedBodyClasses.includes('rush') && removedBodyClasses.includes('desk'), 'cleanupOldDom clears stale rush & V16 desk classes from document.body');
   fakeDoc.body = origDocBody;
   iso.restore();

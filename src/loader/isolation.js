@@ -271,6 +271,7 @@ export function installIsolation({
       if (
         child.tagName === 'CANVAS' ||
         child.id === 'ui' ||
+        child.id === 'home' ||
         child.id === 'flash' ||
         child.id === 'tip' ||
         child.id === 'boot' ||

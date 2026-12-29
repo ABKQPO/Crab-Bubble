@@ -601,6 +601,24 @@ console.log('\n=== 3. Functional Bridge Hooks & Auto-Resume Verification ===');
   assert.equal(mockLiveBattle.player.st.g_same, undefined, 'clearPopupsAndDebuffs clears Ch4 reviewer g_same');
   STATE.bv = prevBv;
 
-  console.log('  [PASS] all 135 functional bridge, Dark Mode lighting, Ch3/Ops/Ch4/V16 & auto-resume assertions passed!');
+  // V17: 1-element SPEEDS ([1]) preserves length 1 on applySpeed(), and merged ACH_ALL drives achTotal & unlockAchievements()
+  {
+    const v17Speeds = [1];
+    const v17Meta = { seen: [], achieved: [], wins: 0 };
+    const v17AchAll = { react: ['a', 'b'], ch2: ['c', 'd'], ch3: ['e', 'f'], ops: ['g', 'h'], ch4: ['i', 'j'] };
+    let v17Api = null;
+    attachCrabHookBridge(
+      { _noAutoLoop: true, cfg: { speedMult: 2.25 }, _bind(api) { v17Api = api; } },
+      { SPEEDS: v17Speeds, META: v17Meta, ACH_ALL: v17AchAll, STATE: {}, saveMeta: () => {} },
+      env
+    );
+    assert.equal(v17Speeds.length, 1, 'V17 applySpeed keeps 1-element SPEEDS array length 1');
+    assert.equal(v17Speeds[0], 2.25, 'V17 applySpeed updates SPEEDS[0] cleanly');
+    assert.equal(v17Api.getState().achTotal, 5, 'V17 getState().achTotal reads merged ACH_ALL cleanly');
+    assert.equal(v17Api.unlockAchievements(), 5, 'V17 unlockAchievements unlocks all keys from ACH_ALL');
+    assert.deepEqual(v17Meta.achieved, ['react', 'ch2', 'ch3', 'ops', 'ch4'], 'V17 unlockAchievements populates all ACH_ALL entries');
+  }
+
+  console.log('  [PASS] all 140 functional bridge, Dark Mode lighting, Ch3/Ops/Ch4/V16/V17 & auto-resume assertions passed!');
 }
 }

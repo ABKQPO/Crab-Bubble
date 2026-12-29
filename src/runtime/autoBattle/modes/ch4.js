@@ -128,16 +128,29 @@ export const ch4Mode = {
     const firstSoftJunk = softJunkCards[0] || null;
     const dirtyAdCount = b.hand.filter(c => c.id === 'dirty_ad').length;
 
+    const seatKey = typeof b.who === 'function' ? b.who() : (b.meSeat ?? 0);
     const leaderFoe = alive.find(e => e.id === 'leader') || null;
-    const bpActive = Boolean(leaderFoe && (leaderFoe.st?.bp || 0) > 0 && !leaderFoe.hitBp);
+    const leaderHitBp = Boolean(
+      leaderFoe &&
+        (typeof leaderFoe.hitBp === 'object' && leaderFoe.hitBp !== null
+          ? leaderFoe.hitBp[seatKey]
+          : leaderFoe.hitBp)
+    );
+    const bpActive = Boolean(leaderFoe && (leaderFoe.st?.bp || 0) > 0 && !leaderHitBp);
     const isNextCardBpCancelled = Boolean(bpActive && (b.playedThisTurn || 0) + 1 === leaderFoe.st.bp);
 
     const reviewerFoe = alive.find(e => e.id === 'reviewer') || null;
     const ruleSame = Boolean(st.g_same || reviewerFoe?.rules?.includes('same'));
     const ruleMany = Boolean(st.g_many || reviewerFoe?.rules?.includes('many'));
     const rulePay = Boolean(st.g_pay || reviewerFoe?.rules?.includes('pay'));
-    const reviewerLast = reviewerFoe?.last || null;
-    const reviewerViolations = reviewerFoe?.no || 0;
+    const reviewerLast =
+      reviewerFoe?.last && typeof reviewerFoe.last === 'object'
+        ? (reviewerFoe.last[seatKey] || null)
+        : (reviewerFoe?.last || null);
+    const reviewerViolations =
+      reviewerFoe?.no && typeof reviewerFoe.no === 'object'
+        ? (reviewerFoe.no[seatKey] || 0)
+        : (reviewerFoe?.no || 0);
 
     const ceoFoe = alive.find(e => e.id === 'ceo') || null;
     const ceoSlip = ceoFoe?.st?.slip || 0;

@@ -45,7 +45,7 @@ export function createAutoBattle(H, S, env = {}) {
       .map(k => `${k}=${st[k]}`)
       .join(',');
     const foeSig = (b.alive?.() || [])
-      .map(e => `${e.i}:${e.hp}:${e.block || 0}:${e.st?.vuln || 0}:${e.st?.shell || 0}:${e.st?.siren || 0}`)
+      .map(e => `${e.i}:${e.hp}:${e.block || 0}:${e.st?.vuln || 0}:${e.st?.shell || 0}:${e.st?.siren || 0}:${e.st?.bp || 0}`)
       .join(',');
     const meIdx = b.meSeat ?? 0;
     const seatSig = Array.isArray(b.seats)
@@ -211,6 +211,8 @@ export function createAutoBattle(H, S, env = {}) {
       if (!chosen || chosen.type === 'end') return null;
       let reason = 'NEW PLAY';
       if (chosen.type === 'popup') reason = 'CLOSE POPUP';
+      else if (chosen.type === 'answer') reason = chosen.reason || 'ANSWER PERM';
+      else if (chosen.type === 'buyOut') reason = chosen.reason || 'EXIT CAGE';
       else if (chosen.type === 'tab' || chosen.type === 'generate') reason = 'USE TAB';
       else if (chosen.type === 'play' && b.energy > 0) {
         const cardObj = (b.hand || []).find(c => c.uid === chosen.uid);

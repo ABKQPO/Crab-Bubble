@@ -9,6 +9,7 @@ export { isJunkCard };
 export const trackBattleEvent = (bv, ev, CARDS = null) => {
   if (!bv || !ev) return;
   const isMe = ev.s == null || ev.s === bv.me;
+  const seat = ev.s ?? bv.me ?? 0;
   const snapTurn = ev.snap?.turn ?? bv.b?.turn ?? 0;
   const foes = bv.b?.enemies;
   const isLiveBeatReady = Boolean(
@@ -26,6 +27,9 @@ export const trackBattleEvent = (bv, ev, CARDS = null) => {
     bv._chaPlaysTurnAt = snapTurn;
     bv._chaOrderAgainTurn = null;
     bv._chaPendingOrderUid = null;
+    bv._chaPendingPlayUid = null;
+    bv._chaPendingPlayKind = null;
+    bv._chaPendingLastAtk = null;
     if ((bv.b?.rule?.live || bv.b?.rule?.dash) && !bv.run?.ops) {
       bv._chaKeyed = false;
       bv._chaUsbUsed = false;
@@ -36,6 +40,9 @@ export const trackBattleEvent = (bv, ev, CARDS = null) => {
       foe.high = 0;
       foe.hurt = 0;
       foe.quote = 0;
+      foe.hitBp = {};
+      foe.last = {};
+      foe.no = {};
       if (foe.id === 'svelte' && foe.alive) foe.slim = true;
       if (foe.id === 'mysql') {
         const snapFoe = ev.snap?.enemies?.find?.(x => x.i === foe.i);
@@ -49,6 +56,15 @@ export const trackBattleEvent = (bv, ev, CARDS = null) => {
     foe.rose = true;
     foe.revived = true;
     foe.again = true;
+    foe.back = true;
+  } else if (ev.type === 'bp' && foes?.[ev.i]) {
+    const foe = foes[ev.i];
+    if (!foe.hitBp || typeof foe.hitBp !== 'object') foe.hitBp = {};
+    foe.hitBp[seat] = true;
+  } else if (ev.type === 'reject' && foes?.[ev.i]) {
+    const foe = foes[ev.i];
+    if (!foe.no || typeof foe.no !== 'object') foe.no = {};
+    foe.no[seat] = (foe.no[seat] || 0) + 1;
   } else if (ev.type === 'landing' && foes?.[ev.i]) {
     foes[ev.i].landed = true;
   } else if (ev.type === 'front') {
@@ -102,10 +118,15 @@ export const trackBattleEvent = (bv, ev, CARDS = null) => {
     }
   } else if (ev.type === 'play') {
     if (isMe) {
-      if (ev.kind === 'attack') bv._chaPendingAtkUid = ev.uid;
+      const cDef = CARDS?.[ev.id];
+      const playKind = ev.kind || cDef?.type || null;
+      bv._chaPendingPlayUid = ev.uid;
+      bv._chaPendingPlayKind = playKind;
+      bv._chaPendingLastAtk =
+        playKind === 'attack' && !ev.view?.temp ? { id: ev.id, up: Boolean(ev.view?.up) } : null;
+      if (playKind === 'attack') bv._chaPendingAtkUid = ev.uid;
       if (ev.id === 'op_order') bv._chaPendingOrderUid = ev.uid;
       if (ev.id === 'fc_seen') bv._chaSeenTurn = snapTurn;
-      const cDef = CARDS?.[ev.id];
       if (cDef?.fake) bv._chaFakeCount = Math.max(0, (bv._chaFakeCount || 0) - 1);
       else if (cDef?.type === 'junk' && (cDef.kw?.includes('exhaust') || cDef.kw?.includes('move'))) {
         bv._chaJunkCount = Math.max(0, (bv._chaJunkCount || 0) - 1);
@@ -124,6 +145,21 @@ export const trackBattleEvent = (bv, ev, CARDS = null) => {
         }
       }
     }
+  } else if ((ev.type === 'cancel' || ev.type === 'busy') && isMe) {
+    // Leader `bp` cancel & Hard Mode `free` busy drop increment `playedThisTurn` and return early without `played`.
+    if (bv._chaPlaysTurnAt !== snapTurn) {
+      bv._chaPlaysTurn = 0;
+      bv._chaPlaysTurnAt = snapTurn;
+    }
+    bv._chaPlaysTurn = (bv._chaPlaysTurn || 0) + 1;
+    if (ev.uid == null || ev.uid === bv._chaPendingPlayUid) {
+      bv._chaPendingPlayUid = null;
+      bv._chaPendingPlayKind = null;
+      bv._chaPendingLastAtk = null;
+    }
+    if (ev.uid == null || ev.uid === bv._chaPendingAtkUid) bv._chaPendingAtkUid = null;
+    if (ev.uid == null || ev.uid === bv._chaPendingOrderUid) bv._chaPendingOrderUid = null;
+    if (ev.uid == null || ev.uid === bv._chaPendingUsbUid) bv._chaPendingUsbUid = null;
   } else if (ev.type === 'die') {
     if (bv._chaPendingOrderUid != null) {
       bv._chaOrderAgainTurn = snapTurn;
@@ -134,6 +170,20 @@ export const trackBattleEvent = (bv, ev, CARDS = null) => {
       bv._chaPlaysTurnAt = snapTurn;
     }
     bv._chaPlaysTurn = (bv._chaPlaysTurn || 0) + 1;
+    if (ev.uid == null || ev.uid === bv._chaPendingPlayUid) {
+      if (bv._chaPendingLastAtk) bv._chaLastAtk = bv._chaPendingLastAtk;
+      if (bv._chaPendingPlayKind && Array.isArray(foes)) {
+        for (const foe of foes) {
+          if (foe?.id === 'reviewer' && foe.alive) {
+            if (!foe.last || typeof foe.last !== 'object') foe.last = {};
+            foe.last[seat] = bv._chaPendingPlayKind;
+          }
+        }
+      }
+      bv._chaPendingPlayUid = null;
+      bv._chaPendingPlayKind = null;
+      bv._chaPendingLastAtk = null;
+    }
     if (ev.uid != null && ev.uid === bv._chaPendingAtkUid) {
       bv._chaKeyed = true;
       bv._chaHitsTurn = (bv._chaHitsTurn || 0) + 1;
@@ -700,7 +750,7 @@ export function installHooks(H, S) {
     if (!SPEEDS) return;
     const sp = isOnlineMode(S) ? 1 : Math.max(0.5, Math.min(5, Number(mult) || 1));
     SPEEDS[0] = sp;
-    SPEEDS[1] = 1.8 * sp;
+    if (SPEEDS.length > 1) SPEEDS[1] = 1.8 * sp;
   };
   applySpeed(H.cfg.speedMult);
 

@@ -17,6 +17,7 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
     CODEX_LIST2,
     CODEX_LIST3,
     CODEX_LIST4,
+    ACH_ALL,
     ACH_MAP,
     ACH_MAP2,
     ACH_MAP3,
@@ -195,12 +196,13 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
           (CODEX_LIST3?.length ?? 0) +
           (CODEX_LIST4?.length ?? 0),
         achCount: META?.achieved?.length ?? 0,
-        achTotal:
-          (ACH_MAP ? Object.keys(ACH_MAP).length : 0) +
-          (ACH_MAP2 ? Object.keys(ACH_MAP2).length : 0) +
-          (ACH_MAP3 ? Object.keys(ACH_MAP3).length : 0) +
-          (ACH_MAP4 ? Object.keys(ACH_MAP4).length : 0) +
-          (ACH_MAP_OPS ? Object.keys(ACH_MAP_OPS).length : 0),
+        achTotal: ACH_ALL
+          ? Object.keys(ACH_ALL).length
+          : (ACH_MAP ? Object.keys(ACH_MAP).length : 0) +
+            (ACH_MAP2 ? Object.keys(ACH_MAP2).length : 0) +
+            (ACH_MAP3 ? Object.keys(ACH_MAP3).length : 0) +
+            (ACH_MAP4 ? Object.keys(ACH_MAP4).length : 0) +
+            (ACH_MAP_OPS ? Object.keys(ACH_MAP_OPS).length : 0),
       };
     },
 
@@ -781,14 +783,17 @@ export function createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, 
 
     unlockAchievements() {
       if (isOnlineMode(S)) return 0;
-      if (!META || !ACH_MAP) return 0;
-      for (const id of [
-        ...Object.keys(ACH_MAP),
-        ...(ACH_MAP2 ? Object.keys(ACH_MAP2) : []),
-        ...(ACH_MAP3 ? Object.keys(ACH_MAP3) : []),
-        ...(ACH_MAP4 ? Object.keys(ACH_MAP4) : []),
-        ...(ACH_MAP_OPS ? Object.keys(ACH_MAP_OPS) : []),
-      ]) {
+      if (!META || (!ACH_ALL && !ACH_MAP)) return 0;
+      const ids = ACH_ALL
+        ? Object.keys(ACH_ALL)
+        : [
+            ...Object.keys(ACH_MAP),
+            ...(ACH_MAP2 ? Object.keys(ACH_MAP2) : []),
+            ...(ACH_MAP3 ? Object.keys(ACH_MAP3) : []),
+            ...(ACH_MAP4 ? Object.keys(ACH_MAP4) : []),
+            ...(ACH_MAP_OPS ? Object.keys(ACH_MAP_OPS) : []),
+          ];
+      for (const id of ids) {
         if (!META.achieved.includes(id)) META.achieved.push(id);
       }
       saveMeta?.();

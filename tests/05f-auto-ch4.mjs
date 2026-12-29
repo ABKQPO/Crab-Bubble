@@ -252,5 +252,40 @@ export async function run() {
   hint = autoApi.getBattleHint();
   assert.equal(hint?.cardId, 'ad_shell', 'plays 1E ad_shell before nt_term so nt_term hits twice');
 
-  console.log('  [PASS] all 24 V16 Chapter 4 Auto Battle assertions passed!');
+  // 12. V17 per-seat Boss state maps (`leader.hitBp = {}` / `reviewer.last = {}` / `reviewer.no = {}`)!
+  ab.who = () => 0;
+  ab.player = { hp: 60, maxHp: 75, block: 0, st: {} };
+  ab.enemies = [{ i: 0, id: 'leader', hp: 315, maxHp: 315, block: 20, alive: true, hitBp: {}, st: { bp: 2, keep: 1 }, key: 'kb', move: { dmg: 20, times: 1 }, def: { boss: true } }];
+  ab.playedThisTurn = 1;
+  ab.energy = 3;
+  ab.hand = [
+    { uid: 938, id: 'ad_unlock' },
+    { uid: 939, id: 'dirty_perm' },
+    { uid: 940, id: 'ad_flash' },
+  ];
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.cardId, 'dirty_perm', 'V17 leader.hitBp = {} (truthy empty object) still feeds dirty_perm into breakpoint');
+  assert.equal(hint?.reason, 'FEED BP', 'V17 empty leader.hitBp {} labels FEED BP');
+
+  ab.enemies[0].hitBp = { 1: true }; // Teammate seat 1 tripped BP, seat 0 has NOT!
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.cardId, 'dirty_perm', 'V17 leader.hitBp = { 1: true } still treats seat 0 breakpoint as active');
+
+  ab.enemies[0].hitBp = { 0: true }; // Seat 0 already tripped BP!
+  hint = autoApi.getBattleHint();
+  assert.notEqual(hint?.reason, 'FEED BP', 'V17 leader.hitBp = { 0: true } clears FEED BP and plays real cards');
+
+  ab.player = { hp: 60, maxHp: 75, block: 0, st: { g_same: 1 } };
+  ab.enemies = [{ i: 0, id: 'reviewer', hp: 224, maxHp: 224, block: 0, alive: true, rules: ['same'], last: { 0: 'attack', 1: 'skill' }, no: { 0: 0, 1: 2 }, st: { pride: 2 }, key: 'stamp', move: { dmg: 15, times: 1 }, def: { boss: true } }];
+  ab.playedThisTurn = 1;
+  ab.energy = 3;
+  ab.hand = [
+    { uid: 941, id: 'ad_shell' }, // attack (violates seat 0 g_same!)
+    { uid: 942, id: 'borrowck' }, // skill (compliant!)
+  ];
+  hint = autoApi.getBattleHint();
+  assert.equal(hint?.cardId, 'borrowck', 'V17 per-seat reviewer.last/no objects obey seat 0 g_same rule');
+  delete ab.who;
+
+  console.log('  [PASS] all 29 V16/V17 Chapter 4 Auto Battle assertions passed!');
 }
