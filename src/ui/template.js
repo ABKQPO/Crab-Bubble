@@ -27,6 +27,7 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
         <button class="tab" data-t="misc">${text('ui.settings')}</button>
       </div>
       <div class="content">
+      <div class="note" id="snapshotNote" hidden>${text('ui.snapshot_notice')}</div>
       <div class="pane active" data-p="combat">
         <div class="sep">${text('ui.combat_rules')}</div>
         <div class="grid2">
@@ -97,6 +98,7 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
           <div class="sep" id="chapterName"></div>
           <div id="chapterHint" style="white-space:pre-line;line-height:1.45;margin-bottom:6px"></div>
           <button class="btn" id="clearMobile">${text('ui.clear_ui_disruptions')}</button>
+          <button class="btn" id="buyOut" hidden></button>
           <button class="btn" id="renewPass">${text('ui.renew_pass_to_30_steps')}</button>
         </div><div id="valueMsg" role="status"></div><div class="sep">${text('ui.map_exploration')}</div>
         <label class="chk"><input type="checkbox" data-c="freezeFoes"><span>${text('ui.freeze_enemies')}</span></label>
@@ -117,6 +119,7 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
       <div class="pane" data-p="effect">
  <div class="sep">${text('ui.target')}</div>
  <select id="target" aria-label="${text('ui.target')}"></select>
+ <div class="note" id="targetVitals" hidden></div>
  <div class="row" data-help="shield">${text('ui.block')}<input id="shield" type="number" min="0" max="999999"><button class="btn" id="shieldSet">${text('ui.set')}</button></div>
  <div class="chips" id="current"></div>
  <div class="sep">${text('ui.status_effects')}</div>
@@ -127,6 +130,7 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
  <div id="fxMsg" role="status"></div>
 </div><div class="pane" data-p="library">
  <div class="sep">${text('ui.deck_hand')}</div>
+ <div class="chips" id="roomPiles" hidden></div>
  <input type="text" id="ownedQuery" placeholder="${text('ui.find_a_card')}">
  <div class="grid2"><button class="btn" id="b-up-all">${text('ui.upgrade_all')}</button><button class="btn" id="b-down-all">${text('ui.downgrade_all')}</button></div>
  <div id="owned"></div>

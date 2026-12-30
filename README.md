@@ -39,6 +39,14 @@ The panel uses the same settings across runs. Actions depend on the controls and
   - **Save Manager**: export all or selected local saves as JSON, preview and selectively overwrite slots from the title screen (with automatic pre-import backup and rollback on failure), and edit HP/Gold directly on local saves
   - `Unlock Codex`, `Unlock achievements`, and `Unlock all modes` across all four chapters and alternate modes, plus 2-click confirmed run and permanent-progress resets
 
+## Co-op
+
+Auto Battle and the advisors use your seat's hand, class and current stats. Targeted support cards carry the teammate selection with the play. During a reconnect, automation waits for the battle view and the assigned seat to agree.
+
+The Deck tab can open your draw, discard and exhaust piles through the game's own controls. The Effects tab shows each teammate's HP, block and status stacks. The Chapter 4 release button spends one Compute to remove a cage or fold. Closing Omega pop-ups does not spend Compute.
+
+When the room supplies read-only snapshots, the panel dims controls that require a writable game engine, including direct stat, deck, relic and damage changes. Your settings are restored when you return to a local run. Save tools manage browser saves only.
+
 ## Language
 
 Open **Settings → Crab-Bubble language** to follow the game’s locale or pick an independent language for the panel (`zh_CN`, `zh_TW`, `zh_HK`, `en_US`). Your choice is saved under `crab-bubble-locale` without altering the game’s own settings, while card faces, relics, and stack-dependent effect descriptions always pull live from the running game.

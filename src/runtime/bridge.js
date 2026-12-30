@@ -8,7 +8,7 @@ import { createActions } from './actions.js';
 export function attachCrabBubbleBridge(H, S, env = {}) {
   if (!H || !S) return;
   const { applySpeed, syncDarkMode } = installHooks(H, S);
-  const { stepAutoBattle, stepAutoQte, getBattleHint } = createAutoBattle(H, S, env);
-  const api = createActions(H, S, { applySpeed, syncDarkMode, stepAutoBattle, stepAutoQte, getBattleHint }, env);
+  const battle = createAutoBattle(H, S, env);
+  const api = createActions(H, S, { applySpeed, syncDarkMode, ...battle }, env);
   H._bind(api);
 }

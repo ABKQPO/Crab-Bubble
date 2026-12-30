@@ -222,7 +222,7 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     chosenCard?.classList.remove('chosen');
     chosenCard = cards.find(row => row.id === id)?.button;
     chosenCard?.classList.add('chosen');
-    el('b-card-hand').disabled = el('b-card-deck').disabled = !id;
+    el('b-card-hand').disabled = el('b-card-deck').disabled = !id || !!ex()?.runReadOnly?.();
   }
   function filterRows(rows, input, current) {
     const query = input.value.trim().toLowerCase();
@@ -351,11 +351,25 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     el(id).onclick = edit;
     if (id.endsWith('Set')) watch(id === 'shieldSet' ? 'shield' : 'layers', edit);
   }
+  const pileBar = el('roomPiles');
+  const pileButtons = ['draw', 'disc', 'exh'].map(key => {
+    const button = btn('', () => ex().openPile(key));
+    pileBar.append(button);
+    return { key, button };
+  });
   function owned() {
+    const counts = ex().roomPiles?.(), names = api()?.getGameText?.()?.piles;
+    const hidePiles = !counts || !names;
+    if (pileBar.hidden !== hidePiles) pileBar.hidden = hidePiles;
+    if (!hidePiles) for (const { key, button } of pileButtons) {
+      const n = counts[key] || 0, label = names[key] + ' × ' + n;
+      if (button.textContent !== label) button.textContent = label;
+      if (button.disabled !== !n) button.disabled = !n;
+    }
     const next = ex().deckRows(),
       q = el('ownedQuery').value.trim().toLowerCase();
-    const key = next.map(r => r.card.id + !!r.card.up + r.zone).join('|') + ':' + q;
-    if (deckSig === key && rows.every((r, i) => r.card === next[i]?.card)) {
+    const key = next.map(r => r.card.id + !!r.card.up + r.zone + (r.readOnly ? '#' + (r.card.uid ?? '') : '')).join('|') + ':' + q;
+    if (deckSig === key && rows.every((r, i) => r.readOnly || r.card === next[i]?.card)) {
       rows = next;
       return;
     }
@@ -374,10 +388,10 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
       item.className = 'ownedRow';
       Object.assign(item.dataset, { help: 'owned', idx: i });
       const zone = piles[r.zone] || optionalMsg('zone.' + r.zone) || r.zone;
-      const prefix = r.permanent ? zone : msg('ui.temp_zone', { zone });
+      const prefix = r.permanent || (r.readOnly && !c.temp) ? zone : msg('ui.temp_zone', { zone });
       const title = btn(prefix + '  ' + d.name + (c.up ? ' +' : ''), () => {});
       const up = btn(c.up ? msg('ui.downgrade') : msg('ui.upgrade'), () => note('ownedMsg', () => ex().deckChange(c, !c.up)));
-      up.disabled = !d.up;
+      up.disabled = !d.up || !!r.readOnly || readOnly;
       up.className = 'act';
       const del = btn(msg('ui.remove'), () => {
         if (armed !== item) {
@@ -395,6 +409,7 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
         note('ownedMsg', () => ex().deckChange(c, null), msg('ui.removed'));
       });
       del.className = 'act danger';
+      del.disabled = !!r.readOnly || readOnly;
       item.append(title, up, del);
       nodes.push(item);
     });
@@ -497,6 +512,11 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     }
   };
   for (const id of ['renewPass', 'clearMobile']) el(id).onclick = () => note('valueMsg', () => ex()[id](), msg('ui.done'));
+  el('buyOut').onclick = e => {
+    const button = e.currentTarget;
+    if (ex().buyOut(button.dataset.effect)) button.disabled = true;
+    chapterStamp = '';
+  };
   function chapterHint(id, game) {
     if (id === 'captcha') {
       const card = ex().describeCard?.({ id: 'dirty_verify', up: false });
@@ -518,10 +538,17 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     el('chapterExtra').hidden = known == null && !battle && steps == null && !hints.length;
     const game = api()?.getGameText?.();
     el('chapterName').textContent = chapterLabel(game, ch4 ? 'four' : 'hard');
-    el('clearMobile').hidden = !battle;
+    el('clearMobile').hidden = !battle || readOnly;
     el('clearMobile').disabled = !clear;
+    const buyOut = el('buyOut');
+    buyOut.hidden = !info.release;
+    if (info.release) {
+      buyOut.dataset.effect = info.release;
+      buyOut.textContent = msg('ui.buy_out', { name: statusName(info.release) });
+      buyOut.disabled = !info.canRelease;
+    }
     el('renewPass').hidden = steps == null;
-    el('renewPass').disabled = steps === 30;
+    el('renewPass').disabled = readOnly || steps === 30;
     const lines = hints.map(hint => {
       if (typeof hint === 'string') return [chapterHint(hint, game)];
       const [id, value] = hint;
@@ -549,10 +576,48 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     }
   }
   const editableKeys = Object.keys(saveChapters);
+  const writeControls = [
+    's-dmg', 'b-block', 'b-en', 'b-draw', 'b-win',
+    'redeal', 'b-add-relic', 'b-all-relics', 'b-up-all', 'b-down-all', 'b-purge',
+    'b-hp', 'b-maxhp', 'b-heal', 'b-gold', 'b-g10k', 'b-g99k', 'b-gates', 'b-services', 'b-boss',
+    'set-energy', 'set-maxEnergy', 'set-tabs', 'set-levers', 'set-light', 'set-tickets',
+  ].map(el);
+  for (const name of ['godMode', 'oneShot', 'infEnergy', 'noJunk', 'infLight', 'freezeFoes']) {
+    writeControls.push(root.querySelector('input[data-c="' + name + '"]'));
+  }
+  let readOnly = false, inputs;
+  function syncAccess(tab) {
+    const locked = !!ex()?.runReadOnly?.();
+    const note = el('snapshotNote');
+    const hideNote = !locked || tab === 'misc' || tab === 'agi';
+    if (note.hidden !== hideNote) note.hidden = hideNote;
+    if (tab === 'combat') {
+      const button = el('b-clear-fx');
+      const caption = msg(locked ? 'ui.close_popups' : 'ui.clear_pop_ups_debuffs');
+      if (button.textContent !== caption) button.textContent = caption;
+      const disabled = locked && !ex().canClosePopups?.();
+      if (button.disabled !== disabled) button.disabled = disabled;
+    }
+    if (locked === readOnly) return;
+    readOnly = locked;
+    deckSig = chapterStamp = '';
+    for (const button of writeControls) button.disabled = locked;
+    if (locked) inputs = [el('in-hp').value, el('in-gold').value];
+    else [el('in-hp').value, el('in-gold').value] = inputs;
+    for (const id of ['in-hp', 'in-gold', 'val-energy', 'val-maxEnergy', 'val-tabs', 'val-levers', 'val-light', 'val-tickets']) {
+      clean(id);
+      el(id).readOnly = locked;
+    }
+    cardPreview();
+  }
+  function unitLabel(u, i) {
+    return i ? (u.name || (u.def?.name || msg('ui.enemy')) + ' · ' + i) : msg('ui.self');
+  }
   let prevScene;
   function tick() {
     if (document.hidden || host.hidden || !cfg.menuOpen || cfg.menuCollapsed) return;
     const tab = cfg.activeTab;
+    syncAccess(tab);
     if (tab === 'misc') {
       const slots = saves();
       const keys = slots ? editableKeys.filter(k => slots.has(k)) : [];
@@ -576,12 +641,17 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     }
     if (tab === 'run') {
       chapterPanel();
+      const state = api().getState();
+      if (readOnly) {
+        val('in-hp', state.hp);
+        val('in-gold', state.gold);
+      }
       for (const [k, n] of Object.entries({
         energy: b?.energy,
         maxEnergy: b?.maxEnergy,
-        levers: b?.ch3 ? b.levers : null,
-        tabs: b?.ch2 && !b.run?.dark ? b.tabs : null,
-        light: api().getState().darkLight,
+        levers: b?.base?.lev?.n ?? (b?.ch3 ? b.levers : null),
+        tabs: b?.base?.tab?.n ?? (b?.ch2 && !b.run?.dark ? b.tabs : null),
+        light: state.darkLight,
         tickets: ex().tickets(),
       })) {
         const row = el('val-' + k).parentElement;
@@ -592,16 +662,21 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
       return;
     }
     const next = s.units || [];
-    if (next.length !== units.length || next.some((x, i) => x !== units[i])) {
+    if (next.length !== units.length || next.some((x, i) => x !== units[i] || (s.readOnly && unitLabel(x, i) !== el('target').options[i]?.textContent))) {
       units = next;
       el('target').replaceChildren(
         ...(units.length
-          ? units.map((u, i) => new Option(i ? (u.def?.name || msg('ui.enemy')) + ' · ' + i : msg('ui.self'), i))
+          ? units.map((u, i) => new Option(unitLabel(u, i), i))
           : [new Option(msg('ui.editable_in_combat'), '')]),
       );
       if (!units.includes(unit)) target(units[0]);
       el('target').selectedIndex = Math.max(0, units.indexOf(unit));
     }
+    const vitals = el('targetVitals');
+    const hpText = unit && s.readOnly ? msg('ui.hp') + ' ' + unit.hp + '/' + unit.maxHp : '';
+    if (vitals.textContent !== hpText) vitals.textContent = hpText;
+    if (vitals.hidden !== !hpText) vitals.hidden = !hpText;
+    el('shield').readOnly = el('layers').readOnly = !!s.readOnly;
     for (const id of ['shieldSet', 'layerSet', 'clearFx', 'less', 'more']) {
       const button = el(id), disabled = !unit || !!s.busy || (!fx && id !== 'shieldSet');
       if (button.disabled !== disabled) button.disabled = disabled;
@@ -642,8 +717,7 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     for (const { title, n } of editing?.items || []) n.previousSibling.data = msg(title);
     if (editing) el('saveNote').textContent = msg('ui.save.auto_backup');
     for (const [i, option] of Array.from(el('target').options).entries()) {
-      option.textContent = !units.length ? msg('ui.editable_in_combat')
-        : i ? (units[i]?.def?.name || msg('ui.enemy')) + ' · ' + i : msg('ui.self');
+      option.textContent = !units.length ? msg('ui.editable_in_combat') : unitLabel(units[i], i);
     }
     previewCount = undefined;
     syncFx();

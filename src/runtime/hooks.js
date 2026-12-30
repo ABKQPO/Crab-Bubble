@@ -1,6 +1,7 @@
 // Prototype hooks on BattleEngine, 3D Engine FX, BattleView, World, and speed multiplier.
 
 import { isJunkCard } from './cards/meta.js';
+import { hasRunFeed } from './autoBattle/remote.js';
 
 export { isJunkCard };
 
@@ -582,6 +583,14 @@ export function installHooks(H, S) {
   }
   const ensureSubShowHooked = bv => {
     if (!bv?.b) return;
+    const b = bv.b;
+    if (b.far && bv.run?.ch === 4 && typeof b.shake === 'function' && !b._cbShakeHooked) {
+      const shake = b.shake;
+      b._cbShakeHooked = true;
+      b.shake = function (...args) {
+        return shouldBlockAds() ? false : shake.apply(this, args);
+      };
+    }
     const proto = Object.getPrototypeOf(bv);
     if (!proto || proto === BattleView?.prototype || proto._cbShowHooked) return;
     if (!Object.hasOwn(proto, 'show') || typeof proto.show !== 'function') return;
@@ -620,7 +629,7 @@ export function installHooks(H, S) {
     const origShow = BattleView.prototype.show;
     BattleView.prototype.show = function (ev, ...rest) {
       // The toggle may have changed while a previously emitted ad was queued.
-      if (ev?.type === 'ad' && this.b?.ch4 && shouldBlockAds()) {
+      if (ev?.type === 'ad' && (this.b?.ch4 || this.run?.ch === 4) && shouldBlockAds()) {
         return Promise.resolve();
       }
       if (ev && !ev._cbTracked) {
@@ -638,7 +647,7 @@ export function installHooks(H, S) {
       if (out && typeof out.step === 'function') {
         const origStep = out.step;
         out.step = function (...sArgs) {
-          if (H.cfg.infLight && STATE?.run?.dark) {
+          if (H.cfg.infLight && STATE?.run?.dark && !hasRunFeed(STATE)) {
             ensureFullLight(STATE.run, STATE.world);
             return false;
           }
@@ -648,7 +657,7 @@ export function installHooks(H, S) {
       if (out && typeof out.dig === 'function') {
         const origDig = out.dig;
         out.dig = function (...dArgs) {
-          if (H.cfg.infLight && STATE?.run?.dark) {
+          if (H.cfg.infLight && STATE?.run?.dark && !hasRunFeed(STATE)) {
             ensureFullLight(STATE.run, STATE.world);
             return;
           }
@@ -664,7 +673,7 @@ export function installHooks(H, S) {
     if (wvp.shock) {
       const origShock = wvp.shock;
       wvp.shock = function (...args) {
-        if (H.cfg.godMode) return;
+        if (H.cfg.godMode && !hasRunFeed(STATE)) return;
         return origShock.apply(this, args);
       };
     }
@@ -672,7 +681,7 @@ export function installHooks(H, S) {
       const origTick = wvp.tick;
       wvp.tick = function (...args) {
         // Protect run.hp during Ch4 Mecha real-time boss (`this.mech.tick` directly deducts `ceil(maxHp/6)`)
-        if (this.mech && this.run && H.cfg.godMode) {
+        if (this.mech && this.run && H.cfg.godMode && !hasRunFeed(STATE)) {
           const origHp = this.run.hp;
           const safeFloor = Math.ceil((this.run.maxHp || 60) / 6) + 1;
           if (origHp > 0 && this.run.hp <= safeFloor) this.run.hp = safeFloor + 1;
@@ -747,7 +756,7 @@ export function installHooks(H, S) {
   }
 
   const syncDarkMode = () => {
-    if (ensureFullLight(STATE?.run, STATE?.world)) {
+    if (!hasRunFeed(STATE) && ensureFullLight(STATE?.run, STATE?.world)) {
       STATE?.world?.look?.();
       hud?.(STATE?.bv?.b);
     }
@@ -756,7 +765,7 @@ export function installHooks(H, S) {
     }
     if (STATE?.bv) {
       syncBattleDarkVisuals(STATE.bv);
-      if (STATE.bv.b && !STATE.bv.b.over) {
+      if (STATE.bv.b && !STATE.bv.b.over && !STATE.bv.b.far) {
         try { STATE.bv.render(STATE.bv.b.snap()); } catch {}
       }
     }

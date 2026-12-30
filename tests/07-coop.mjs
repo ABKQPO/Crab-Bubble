@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 import { attachCrabBubbleBridge } from '../src/runtime/bridge.js';
-import { adaptBattle, isGiftableBlockCard } from '../src/runtime/autoBattle/remote.js';
+import { adaptBattle, isGiftableBlockCard, waitingForAction } from '../src/runtime/autoBattle/remote.js';
 import { scanActiveChoices } from '../src/ui/advisorHud.js';
 
 export async function run() {
@@ -208,15 +208,96 @@ console.log('\n=== 7. Battle controls and RemoteBattle AI ===');
   assert.equal(coopApi.refillEnergy(), false, 'no writable energy field');
   assert.equal(coopApi.clearPopupsAndDebuffs(), false, 'no local player object');
   assert.equal(coopApi.addCardToHand('println'), false, 'no mutable hand');
-  assert.deepEqual(coopApi.extended.scene(), {});
-  assert.equal(coopApi.extended.deckRows().length, 1);
-  coopApi.setGold(99);
-  assert.equal(coopState.run.gold, 99);
-  coopApi.setGold(40);
+  const { units, readOnly } = coopApi.extended.scene();
+  assert.equal(readOnly, true);
+  assert.equal(units.length, 4, 'player, enemy and two teammates are inspectable');
+  assert.deepEqual(coopApi.extended.deckRows().map(row => row.zone), ['hand', 'hand', 'deck']);
+  assert.equal(coopApi.setGold(99), false);
+  assert.equal(coopState.run.gold, 40, 'snapshot edits cannot silently diverge from room state');
   assert.equal(coopApi.unlockCodex(), 1);
   coopEngine.shake(1);
   assert.equal(coopEngine.shakes, 0);
   assert.deepEqual(sentNet, [], 'panel operations do not issue game commands');
+
+  // The real client exposes getters and replaces base even when only a teammate acts.
+  {
+    const b = Object.create(remoteB, {
+      energy: { get() { return this.base.energy; } },
+      player: { get() { return this.base.player; } },
+    });
+    const snap = b.base = { ...remoteB.base, me: 1, gold: 81, energy: 2,
+      player: { hp: 18, maxHp: 78, block: 4, st: { weak: 2 } },
+      hand: [{ id: 'println', cost: 1, uid: 123, playable: true }] };
+    const bv = coopState.bv = { ...remoteBv, b, me: 1, names: ['A', 'B', 'C'] };
+    const before = JSON.stringify(snap);
+    assert.equal(coopApi.getState().gold, 81);
+    assert.equal(coopApi.getState().hp, 18);
+    let opened;
+    bv.openPile = key => { opened = key; };
+    assert.deepEqual(coopApi.extended.roomPiles(), { draw: 5, disc: 0, exh: 0 });
+    assert.equal(coopApi.extended.openPile('disc'), false);
+    assert.equal(coopApi.extended.openPile('other'), false);
+    assert.equal(coopApi.extended.openPile('draw'), true);
+    assert.equal(opened, 'draw');
+    assert.equal(coopApi.refillEnergy(), false);
+    assert.equal(coopApi.setHp(100), false);
+    assert.equal(coopApi.addCardToDeck('println'), false);
+    assert.equal(coopApi.addRelic('ssd'), false);
+    assert.equal(coopApi.clearPopupsAndDebuffs(), false);
+    const scene = coopApi.extended.scene();
+    assert.equal(scene.units[2].name, '#1 A');
+    assert.throws(() => coopApi.extended.changeValue(scene.units[0], 'weak', 1));
+    assert.equal(JSON.stringify(snap), before);
+    assert.equal(adaptBattle({ CARDS: coopCards }, bv, b).outgoing(10), 9, 'Ferris adds 2 before the 25% Weak penalty');
+    assert.equal(coopApi.stepAutoBattle(), true);
+    b.base = { ...snap, seats: snap.seats.map((s, i) => i ? s : { ...s, block: 9 }) };
+    assert.equal(coopApi.stepAutoBattle(), false);
+    assert.equal(coopApi.extended.scene().units[2], scene.units[2]);
+    assert.equal(scene.units[2].block, 9);
+    for (const state of [{ down: true }, { out: true }, { ended: true }]) {
+      b.base = { ...snap, seats: snap.seats.map((s, i) => i === 1 ? { ...s, ...state } : s) };
+      assert.equal(coopApi.getBattleHint(), null);
+    }
+    b.base = { ...snap, me: 2 };
+    assert.equal(coopApi.getBattleHint(), null, 'stale seat during reconnect');
+    b.base = snap;
+    assert.equal(coopApi.getBattleHint().uid, 123);
+    const pending = { battle: b, base: snap, me: 1, turn: 1, sentAt: Date.now(), action: { type: 'play', uid: 123 } };
+    assert.equal(waitingForAction({ ...pending, sentAt: Date.now() - 2000 }, bv), false);
+    for (const [type, field] of [['stuff', 'hand'], ['untrash', 'trash']]) {
+      const p = { ...pending, action: { type, uid: 123 } };
+      b.base = { ...snap, [field]: snap.hand };
+      assert.ok(waitingForAction(p, bv));
+      b.base = { ...snap, [field]: [] };
+      assert.equal(waitingForAction(p, bv), false);
+    }
+    coopState.bv = null;
+    assert.equal(coopApi.stepAutoBattle(), false);
+    coopState.bv = bv;
+    const dialogs = Array.from({ length: 3 }, () => ({ click() { dialogs.shift(); b.closePopup(); } }));
+    bv.root = { querySelectorAll: selector => selector.includes('.pops .w10.msg') ? dialogs.slice() : [] };
+    b.base = { ...snap, popups: 3 };
+    coopH.cfg.autoBattle = false;
+    assert.equal(coopApi.stepAutoBattle(), true);
+    assert.equal(coopApi.clearPopupsAndDebuffs(), true);
+    assert.equal(coopApi.stepAutoBattle(), false, 'closed dialogs stay closed before the next feed');
+    assert.equal(sentNet.filter(x => x.type === 'close').length, 3);
+    assert.equal(b.base.popups, 3);
+    assert.equal(coopApi.getBattleHint().uid, 123);
+    const sub = Object.assign(new CoopSubBattleView(), { b, me: 1, run: { ch: 4 } });
+    let shakes = 0;
+    b.shake = () => ++shakes;
+    sub.render();
+    coopH.cfg.noAds = true;
+    b.shake();
+    assert.equal(shakes, 0);
+    coopH.cfg.noAds = false;
+    b.shake();
+    assert.equal(shakes, 1);
+    coopState.bv = remoteBv;
+    coopH.cfg.autoBattle = true;
+    sentNet.length = 0;
+  }
 
   // Exercise normal turn scoring with default combat options.
   Object.assign(coopH.cfg, {
@@ -239,6 +320,9 @@ console.log('\n=== 7. Battle controls and RemoteBattle AI ===');
   // Next tick BEFORE server updates `remoteB.base` must NOT double-send!
   assert.equal(coopApi.stepAutoBattle(), false, 'in-flight ack guard prevents double-sending while waiting for server feed()');
   assert.equal(sentNet.length, sentCountAfterPlay, 'no duplicate WebSocket frame sent');
+  remoteB.base = { ...remoteB.base, hand: remoteB.base.hand.map(c => ({ ...c })), energy: 4 };
+  assert.equal(coopApi.stepAutoBattle(), false, 'a teammate energy gift does not acknowledge our card');
+  assert.equal(sentNet.length, sentCountAfterPlay);
 
   // 7c. Server updates `base`: teammate 2 revived, teammate 1 (`ferris`) wounded & debuffed; Priest heals wounded ally even at full own HP & switches `pal`!
   remoteB.base = {
@@ -256,8 +340,8 @@ console.log('\n=== 7. Battle controls and RemoteBattle AI ===');
     ],
   };
   assert.equal(coopApi.stepAutoBattle(), true, 'resumes immediately once server replaces remoteB.base');
-  assert.equal(sentNet.at(-2).type, 'pal', 'switches 3p co-op pal target before playing mate buff');
-  assert.equal(sentNet.at(-2).data.to, 1, 'targets active non-ended ferris DPS seat 1 for p_power');
+  assert.equal(sentNet.length, sentCountAfterPlay + 1, 'a targeted support card requires only one action');
+  assert.equal(sentNet.at(-1).to, 1, 'targets active non-ended ferris DPS seat 1 for p_power');
   assert.equal(sentNet.at(-1).uid, 3, 'plays p_power (GIVE ENERGY) for active DPS ally');
 
   // Next server update: only `p_patch` left while player is 62/62 HP and ally is 20/78 HP -> STILL plays `p_patch`!
@@ -1417,6 +1501,32 @@ console.log('\n=== 7. Battle controls and RemoteBattle AI ===');
   ch = coopApi.getBattleHint();
   assert.equal(ch.cardId, 'tr_take', 'Co-op Alameda fires tr_take immediately when own seat-0 bet is winning with 0 enemies');
   assert.equal(ch.reason, 'TAKE PROFIT', 'labels Co-op Alameda cashout as TAKE PROFIT');
+  {
+    const original = remoteB.base;
+    for (const [id, n] of Object.entries({ tr_news: { s: 8 }, tr_iceberg: { s: 9 }, tr_lazy: { s: 5 } })) {
+      coopCards[id] = { ...coopCards.tr_take, id, n, cost: id === 'tr_iceberg' ? 0 : 1 };
+    }
+    const mirror = remoteB.mirror;
+    Object.assign(mirror, { far: true, forecast() { return this.fore; }, fore: [], fx: {}, bets: [], pool: 370 });
+    remoteB.base = { ...original, energy: 3, hand: [{ uid: 301, id: 'tr_news', playable: true, cost: 1 }] };
+    assert.equal(coopApi.getBattleHint()?.cardId, 'tr_news', 'a mirror has no forecast until news is played');
+    mirror.fore = Array.from({ length: 32 }, (_, i) => i < 20 ? 109 : 94);
+    mirror.her = null;
+    remoteB.base = original;
+    assert.equal(coopApi.getBattleHint()?.cardId, 'tr_up', 'use the price at five seconds even with eight seconds of news');
+    mirror.mode = { key: 'hunt', wait: 0.3 };
+    remoteB.base = { ...original, player: { ...original.player, hp: 8, block: 0, st: {} },
+      hand: ['tr_take', 'tr_iceberg', 'tr_lazy'].map((id, i) => ({ id, uid: 304 + i, playable: true, cost: coopCards[id].cost })) };
+    mirror.bets = [{ s: 1, side: 1, entry: 100, left: 1 }];
+    assert.equal(coopApi.getBattleHint()?.cardId, 'tr_iceberg', 'a teammate winning does not let me cash out');
+    mirror.bets[0].s = 0;
+    assert.equal(coopApi.getBattleHint()?.cardId, 'tr_take', 'compact bet without cash still identifies a winning settlement');
+    mirror.mode = { key: 'make' };
+    mirror.bets[0] = { s: 0, side: -1, entry: 100, left: 0.3 };
+    remoteB.base.seats = original.seats.map((s, i) => i === 1 ? { ...s, st: { cover: 1 }, block: 99 } : s);
+    assert.equal(coopApi.getBattleHint()?.cardId, 'tr_lazy', 'teammate cover cannot absorb my losing bet');
+    remoteB.base = original;
+  }
   remoteB.mirror = null;
   remoteB.rule = {};
   remoteBv.live = true;
@@ -2083,6 +2193,16 @@ console.log('\n=== 7. Battle controls and RemoteBattle AI ===');
   };
   assert.equal(coopApi.stepAutoBattle(), true, 'V17 Ch4 Co-op stepAutoBattle executes buyOut(cage)');
   assert.deepEqual(sentUi.at(-1), ['buy', 'cage'], 'V17 Ch4 Co-op calls remoteB.buyOut(cage)');
+  assert.equal(coopApi.extended.buyOut('cage'), false, 'still waiting for the automatic action');
+  remoteB.base = { ...remoteB.base, player: { ...remoteB.base.player, st: { fold: 1 } } };
+  assert.equal(coopApi.extended.chapterInfo().release, 'fold');
+  assert.equal(coopApi.extended.buyOut('gyro'), false);
+  assert.equal(coopApi.extended.buyOut('fold'), true);
+  assert.deepEqual(sentUi.at(-1), ['buy', 'fold']);
+  assert.equal(coopApi.extended.chapterInfo().canRelease, false);
+  assert.equal(coopApi.stepAutoBattle(), false, 'a manual action blocks duplicate auto play');
+  remoteB.base = { ...remoteB.base, energy: 0, player: { ...remoteB.base.player, st: { cage: 1 } } };
+  assert.equal(coopApi.extended.buyOut('cage'), false, 'cannot release without compute');
 
   // Turn reset clears V17 per-seat hitBp/last/no
   CoopBattleViewProto.prototype.show.call(remoteBv, { type: 'turn', snap: { turn: 36, enemies: [] } });
@@ -2131,6 +2251,11 @@ console.log('\n=== 7. Battle controls and RemoteBattle AI ===');
   coopState.run = { hp: 62, maxHp: 62, gold: 40, deck: [], relics: [] };
   coopState.bv = null;
   assert.equal(coopApi.getState().inBattle, false);
+  coopState.world = { note() {}, s: { who: [] } };
+  assert.equal(coopApi.setGold(99), false, 'world updates are authoritative between battles');
+  coopState.world = null;
+  coopApi.setGold(99);
+  assert.equal(coopState.run.gold, 99, 'detached local run is writable again');
   coopApi.applySpeed(3);
   assert.equal(coopSpeeds[0], 3);
 

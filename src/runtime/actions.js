@@ -2,12 +2,13 @@ import { msg } from '../lang/index.js';
 // Runtime actions exposed to the Crab-Bubble overlay: Combat, Deck, Relics, World/Run, Bosses, Meta, Saves.
 
 import { isJunkCard } from './cards/meta.js';
+import { battlePopups, hasRunFeed, seatUnavailable } from './autoBattle/remote.js';
 import { evaluateChoices, evaluateForgeResult } from './advisor/index.js';
 
 export function createActions(
   H,
   S,
-  { applySpeed, syncDarkMode, stepAutoBattle, stepAutoQte, getBattleHint },
+  { applySpeed, syncDarkMode, stepAutoBattle, stepAutoQte, getBattleHint, canBuyOut, buyOut },
   env = {},
 ) {
   const {
@@ -91,6 +92,7 @@ export function createActions(
 
   const refreshBattleUI = () => {
     const view = STATE?.bv;
+    if (view?.b?.far) return;
     if (typeof view?.b?.snap === 'function' && typeof view.render === 'function') {
       try {
         view.render(view.b.snap());
@@ -103,10 +105,45 @@ export function createActions(
     }
   };
 
+  const runReadOnly = () => hasRunFeed(STATE);
+  const roomPopups = () => {
+    const view = STATE?.bv;
+    if (!view?.b?.far || view.pumping || view.b.over || seatUnavailable(view)) return null;
+    return battlePopups(view);
+  };
+  // Keep stable selection handles across immutable snapshots. Never expose the snapshot as an editable unit.
+  const viewHandles = new WeakMap();
+  function snapshotScene(view, b) {
+    const snap = b.base;
+    if (!snap?.player || snap.over || (snap.me != null && view.me != null && snap.me !== view.me)) return {};
+    let handles = viewHandles.get(view);
+    if (!handles) viewHandles.set(view, handles = new Map());
+    const units = [];
+    function add(key, data, name) {
+      const unit = handles.get(key) || {};
+      unit.name = name;
+      unit.hp = data.hp;
+      unit.maxHp = data.maxHp;
+      unit.block = data.block;
+      unit.st = { ...data.st };
+      handles.set(key, unit);
+      units.push(unit);
+    }
+    add('self', snap.player);
+    for (const e of snap.enemies || []) {
+      if (e?.alive && !b.enemies?.[e.i]?.def?.screen) add('e' + e.i + ':' + e.id, e, b.enemies?.[e.i]?.def?.name || e.id);
+    }
+    snap.seats?.forEach((s, i) => {
+      if (s && !s.out && i !== (snap.me ?? view.me ?? 0)) add('s' + i, s, '#' + (i + 1) + ' ' + (view.names?.[i] || ''));
+    });
+    return { view, b, units, busy: true, readOnly: true };
+  }
   function scene() {
     const view = STATE?.bv,
       b = view?.b;
-    if (!b?.player || b.over) return {};
+    if (!b || b.over) return {};
+    if (b.far) return snapshotScene(view, b);
+    if (!b.player) return {};
     const units = [b.player, ...(b.enemies || []).filter(e => e.alive && !e.def?.screen && e.st)];
     return {
       view,
@@ -134,6 +171,7 @@ export function createActions(
   }
   function checkedBattle() {
     const state = scene();
+    if (state.readOnly) throw Error(msg('ui.error.read_only'));
     if (!state.b || state.busy) throw Error(msg('ui.error.not_playable'));
     return state;
   }
@@ -191,9 +229,14 @@ export function createActions(
   function deckRows() {
     const run = STATE?.run;
     if (!Array.isArray(run?.deck)) return [];
-    const { b } = scene();
+    const b = STATE?.bv?.b;
     const rows = run.deck.map(c => ({ card: c, instances: [], permanent: true, zone: 'deck' }));
-    if (!b) return rows;
+    if (!b || b.over) return rows;
+    if (b.far) {
+      const hand = b.base?.hand || [];
+      return hand.map(card => ({ card, live: card, zone: 'hand', readOnly: true }))
+        .concat(rows.map(row => ({ ...row, readOnly: true })));
+    }
     const map = new Map(), seen = new Set();
     for (const row of rows) map.set(row.card, row);
     for (const [zone, pile] of [
@@ -221,6 +264,7 @@ export function createActions(
     return rows.sort((a, b) => Number(b.zone === 'hand') - Number(a.zone === 'hand'));
   }
   function deckChange(card, up) {
+    if (runReadOnly() || STATE?.bv?.b?.far) throw Error(msg('ui.error.read_only'));
     const { b, busy } = scene(),
       run = STATE.run;
     if (!run || busy) throw Error(msg('ui.error.busy'));
@@ -304,6 +348,7 @@ export function createActions(
     repaint();
   }
   function runValue(key, n) {
+    if (runReadOnly()) throw Error(msg('ui.error.read_only'));
     if (!STATE.run || !Number.isSafeInteger(n) || n < 0) throw Error(msg('ui.error.invalid_run'));
     const r = STATE.run;
     if (key === 'tickets' && r.side === 'rush' && n <= 999999) r.tickets = n;
@@ -350,20 +395,25 @@ export function createActions(
   function chapterInfo() {
     const r = STATE?.run;
     if (!r) return {};
-    const { b, busy } = scene();
     if (r.ch === 1 && r.hard) return { known: Object.keys(r.hard.known || {}).filter(k => r.hard.known[k]).length };
     if (r.ch !== 4) return {};
+    const { b: raw, busy } = scene();
+    const b = raw?.far ? raw.base : raw;
     const w = STATE.world?.s,
       s = b?.player?.st || {},
       hints = [];
     const ui = ['cage', 'gyro', 'fold', 'perm'].filter(k => s[k]);
+    const release = raw?.far && typeof raw.buyOut === 'function' && ui.find(k => k === 'cage' || k === 'fold');
     for (const k of [...ui, 'g_same', 'g_many', 'g_pay']) if (s[k]) hints.push(k);
     if (b?.hand?.some(c => c.id === 'dirty_verify')) hints.push('captcha');
     for (const e of b?.enemies || []) {
       if (!e.alive) continue;
-      if (e.st?.bp && !e.hitBp) hints.push(['bp', e.st.bp]);
+      if (e.st?.bp && !(raw.far ? raw.enemies?.[e.i]?.hitBp?.[b.me ?? STATE.bv.me] : e.hitBp)) hints.push(['bp', e.st.bp]);
       if (e.st?.build) hints.push(['build', e.st.build + '%']);
-      if (e.st?.slip) hints.push(['slip', e.pend ?? e.st.slip], ['due', Math.max(0, e.due - b.turn)]);
+      if (e.st?.slip) {
+        hints.push(['slip', e.pend ?? e.st.slip]);
+        if (Number.isFinite(e.due)) hints.push(['due', Math.max(0, e.due - b.turn)]);
+      }
     }
     const map = !STATE.bv && STATE.wv && w?.map?.ch === 4;
     if (map && r.area === 4 && !w.oaDone && Array.isArray(w.map.order)) {
@@ -375,6 +425,8 @@ export function createActions(
       ch4: true,
       hints,
       battle: !!b,
+      release: release || null,
+      canRelease: !!(release && canBuyOut?.(release)),
       clear: !!(b?.ch4 && ui.length && !busy && !b.acting && b.freeUi && STATE.bv.pump),
       steps: pass ? Math.max(0, 30 - w.turn + w.code) : null,
     };
@@ -386,6 +438,7 @@ export function createActions(
     view.pump();
   }
   function renewPass() {
+    if (runReadOnly()) throw Error(msg('ui.error.read_only'));
     if (chapterInfo().steps == null) throw Error(msg('ui.pick_up_a_visitor_pass_first'));
     const w = STATE.world.s,
       old = w.code;
@@ -400,6 +453,20 @@ export function createActions(
     }
   }
   const extended = {
+    runReadOnly,
+    canClosePopups: () => !!roomPopups()?.length,
+    roomPiles() {
+      const view = STATE?.bv, b = view?.b;
+      if (!b?.far || b.over || !b.base?.player || typeof view.openPile !== 'function' ||
+          (b.base.me != null && b.base.me !== view.me)) return null;
+      return { draw: b.base.draw, disc: b.base.discard, exh: b.base.exhaust };
+    },
+    openPile(key) {
+      if (!(extended.roomPiles()?.[key] > 0)) return false;
+      STATE.bv.openPile(key);
+      return true;
+    },
+    buyOut,
     chapterInfo,
     clearMobile,
     renewPass,
@@ -441,6 +508,7 @@ export function createActions(
       })),
 
     async resumeRun(mode) {
+      if (runReadOnly()) throw Error(msg('ui.error.read_only'));
       const key =
         mode === 'loop'
           ? KEY_LOOP || 'crab-loop'
@@ -503,7 +571,7 @@ export function createActions(
     },
 
     syncCombat() {
-      if (STATE?.bv?.b && !STATE.bv.b.over) {
+      if (STATE?.bv?.b && !STATE.bv.b.over && !STATE.bv.b.far) {
         if (H.cfg.infEnergy && Number.isFinite(STATE.bv.b.energy)) {
           STATE.bv.b.energy = Math.max(STATE.bv.b.energy, STATE.bv.b.maxEnergy || 3);
         }
@@ -514,7 +582,7 @@ export function createActions(
     getState: () => {
       const r = STATE?.run;
       const b = STATE?.bv?.b;
-      const inBattle = !!(b && !b.over);
+      const inBattle = !!(b && !b.over && !b.base?.over);
       const live = b?.base?.player ? b.base : b?.player ? b : STATE?.bv?.snap;
       const bPlayer = live?.player;
       return {
@@ -524,7 +592,7 @@ export function createActions(
         fps: Math.round(ENGINE?.fps || 60),
         hp: inBattle ? (bPlayer?.hp ?? r?.hp ?? 0) : (r?.hp ?? 0),
         maxHp: inBattle ? (bPlayer?.maxHp ?? r?.maxHp ?? 0) : (r?.maxHp ?? 0),
-        gold: r?.gold ?? 0,
+        gold: (inBattle ? live?.gold : null) ?? r?.gold ?? 0,
         deckCount: r?.deck?.length ?? 0,
         relicCount: r?.relics?.length ?? 0,
         turn: inBattle ? (live?.turn ?? b.turn ?? 0) : 0,
@@ -692,7 +760,7 @@ export function createActions(
 
     refillEnergy() {
       const b = STATE?.bv?.b;
-      if (b?.over || !Number.isFinite(b?.energy)) return false;
+      if (b?.far || b?.over || !Number.isFinite(b?.energy)) return false;
       b.energy = Math.max(b.energy, b.maxEnergy || 3) + 3;
       refreshBattleUI();
       return true;
@@ -700,7 +768,13 @@ export function createActions(
 
     clearPopupsAndDebuffs() {
       const b = STATE?.bv?.b;
-      if (!b?.player?.st) return false;
+      if (b?.far) {
+        const buttons = roomPopups();
+        if (!buttons?.length) return false;
+        for (const button of buttons) button.click();
+        return true;
+      }
+      if (b?.over || !b?.player?.st) return false;
       if (b.ch4 && chapterInfo().clear) clearMobile();
       b.popupCount = 0;
       for (const k of [
@@ -735,14 +809,14 @@ export function createActions(
 
     // --- Deck & Relics Actions ---
     addCardToHand(id, up = false) {
-      if (!CARDS?.[id] || !makeCard || !Array.isArray(STATE?.bv?.b?.hand) || STATE.bv.b.over) return false;
+      if (runReadOnly() || !CARDS?.[id] || !makeCard || !Array.isArray(STATE?.bv?.b?.hand) || STATE.bv.b.over) return false;
       STATE.bv.b.hand.push(makeCard(id, !!(up && CARDS[id].up)));
       refreshBattleUI();
       return true;
     },
 
     addCardToDeck(id, up = false) {
-      if (!CARDS?.[id] || !addCard || !STATE?.run) return false;
+      if (runReadOnly() || !CARDS?.[id] || !addCard || !STATE?.run) return false;
       const upgraded = !!(up && CARDS[id].up);
       addCard(STATE.run, id, upgraded);
       if (Array.isArray(STATE.bv?.b?.draw_) && !STATE.bv.b.over && makeCard) {
@@ -754,7 +828,7 @@ export function createActions(
     },
 
     upgradeAllDeck() {
-      if (!Array.isArray(STATE?.run?.deck) || !CARDS) return 0;
+      if (runReadOnly() || !Array.isArray(STATE?.run?.deck) || !CARDS) return 0;
       let cnt = 0;
       for (const c of STATE.run.deck) {
         if (!c.up && CARDS[c.id]?.up) {
@@ -776,7 +850,7 @@ export function createActions(
     },
 
     purgeJunk() {
-      if (!Array.isArray(STATE?.run?.deck)) return 0;
+      if (runReadOnly() || !Array.isArray(STATE?.run?.deck)) return 0;
       const before = STATE.run.deck.length;
       STATE.run.deck = STATE.run.deck.filter(c => !isJunkCard(CARDS, c.id));
       let removed = before - STATE.run.deck.length;
@@ -795,7 +869,7 @@ export function createActions(
     },
 
     addRelic(id) {
-      if (!RELICS?.[id] || !addRelic || !STATE?.run) return false;
+      if (runReadOnly() || !RELICS?.[id] || !addRelic || !STATE?.run) return false;
       if (!STATE.run.relics.includes(id)) {
         addRelic(STATE.run, id);
       }
@@ -812,7 +886,7 @@ export function createActions(
     },
 
     unlockAllRelics() {
-      if (!STATE?.run || !RELICS || !addRelic) return 0;
+      if (runReadOnly() || !STATE?.run || !RELICS || !addRelic) return 0;
       let added = 0;
       for (const id of Object.keys(RELICS)) {
         if (!STATE.run.relics.includes(id)) {
@@ -834,7 +908,7 @@ export function createActions(
 
     // --- Run & World Actions ---
     setHp(val) {
-      if (!STATE?.run) return;
+      if (runReadOnly() || !STATE?.run) return false;
       const v = Math.max(1, Math.floor(Number(val) || 1));
       STATE.run.maxHp = Math.max(STATE.run.maxHp, v);
       STATE.run.hp = v;
@@ -849,7 +923,7 @@ export function createActions(
     },
 
     setMaxHp(val) {
-      if (!STATE?.run) return;
+      if (runReadOnly() || !STATE?.run) return false;
       const v = Math.max(1, Math.floor(Number(val) || 1));
       STATE.run.maxHp = v;
       STATE.run.hp = Math.min(STATE.run.hp, v);
@@ -864,7 +938,7 @@ export function createActions(
     },
 
     fullHeal() {
-      if (!STATE?.run) return;
+      if (runReadOnly() || !STATE?.run) return false;
       STATE.run.hp = STATE.run.maxHp;
       if (STATE.run.dark) STATE.run.dark.light = 100;
       if (STATE.bv?.b?.player) {
@@ -877,14 +951,14 @@ export function createActions(
     },
 
     setGold(val) {
-      if (!STATE?.run) return;
+      if (runReadOnly() || !STATE?.run) return false;
       STATE.run.gold = Math.max(0, Math.floor(Number(val) || 0));
       refreshBattleUI();
       saveRun?.();
     },
 
     addGold(delta) {
-      if (!STATE?.run) return;
+      if (runReadOnly() || !STATE?.run) return false;
       STATE.run.gold = Math.max(0, (STATE.run.gold || 0) + Math.floor(Number(delta) || 0));
       refreshBattleUI();
       saveRun?.();
@@ -893,7 +967,7 @@ export function createActions(
     revealMap() {
       if (typeof STATE?.world?.seen?.fill !== 'function') return false;
       STATE.world.seen.fill(1);
-      if (STATE.run?.dark) {
+      if (!runReadOnly() && STATE.run?.dark) {
         STATE.run.dark.light = 100;
         STATE.world.lit = true;
         STATE.world.look?.();
@@ -901,12 +975,12 @@ export function createActions(
       STATE.wv?.sync(true);
       STATE.wv?.minimap?.();
       hud?.();
-      saveRun?.();
+      if (!runReadOnly()) saveRun?.();
       return true;
     },
 
     unlockGates() {
-      if (!STATE?.world?.s?.gates) return false;
+      if (runReadOnly() || !STATE?.world?.s?.gates) return false;
       if (GATES) {
         for (const g of GATES) STATE.world.s.gates[g.id] = 1;
       }
@@ -931,7 +1005,7 @@ export function createActions(
     },
 
     resetWorldServices() {
-      if (!STATE?.world?.s) return false;
+      if (runReadOnly() || !STATE?.world?.s) return false;
       STATE.world.s.used = {};
       STATE.world.s.talked = {};
       STATE.world.s.stock = null;
@@ -941,7 +1015,7 @@ export function createActions(
     },
 
     fightBoss(bossId) {
-      if (!STATE?.run || STATE.bv) return false;
+      if (runReadOnly() || !STATE?.run || STATE.bv) return false;
       if (STATE.wv) {
         STATE.wv.busy = true;
         STATE.wv.stop?.();
