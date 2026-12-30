@@ -1,6 +1,7 @@
 // Analyzes current run deck, relics, player state, mode, and remaining map foes/bosses for Pick Advisor.
 
 import { isJunkCard, normCardId, ZOMBIE_BASE, stripsBlock, isSureOrAoe } from '../cards/meta.js';
+import { hasRunFeed } from '../autoBattle/remote.js';
 
 const MULTI_HIT_FOES = new Set([
   'react', 'cplusplus', 'indie', 'viberust', 'agent', 'painter', 'archlinux',
@@ -246,10 +247,14 @@ export function analyzeRunProfile(H, S) {
   const isLoop = !!run?.loop;
   const loopDepth = run?.loop?.depth || 0;
   const loopRule = run?.loop?.rule || '';
-  const hp = run?.hp ?? 75;
-  const maxHp = Math.max(1, run?.maxHp ?? 75);
+  const snapshot = battle?.base;
+  const seat = snapshot?.me ?? STATE?.bv?.me;
+  const playerClass = snapshot?.seats?.[seat]?.cls || run?.cls || STATE?.bv?.classes?.[seat] || '';
+  const localRules = !hasRunFeed(STATE);
+  const hp = snapshot?.player?.hp ?? run?.hp ?? 75;
+  const maxHp = Math.max(1, snapshot?.player?.maxHp ?? run?.maxHp ?? 75);
   const hpPct = hp / maxHp;
-  const gold = run?.gold ?? 0;
+  const gold = snapshot?.gold ?? run?.gold ?? 0;
   const darkLight = run?.dark?.light ?? 100;
   const beatenCount = run?.beaten?.length || 0;
 
@@ -479,11 +484,11 @@ export function analyzeRunProfile(H, S) {
     loopRule,
     hasTab,
     hasDeepSeek,
-    hasTeam: !!(run?.cls || battle?.base?.seats?.length > 1 || battle?.seats?.length > 1),
-    playerClass: run?.cls || '',
-    infLight: !!H.cfg.infLight,
-    noJunk: !!H.cfg.noJunk,
-    godMode: !!H.cfg.godMode,
+    hasTeam: !!(playerClass || snapshot?.seats?.length > 1 || battle?.seats?.length > 1),
+    playerClass,
+    infLight: localRules && !!H.cfg.infLight,
+    noJunk: localRules && !!H.cfg.noJunk,
+    godMode: localRules && !!H.cfg.godMode,
     // Deck counts
     attacks,
     blocks,

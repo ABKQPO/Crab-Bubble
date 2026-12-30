@@ -30,11 +30,18 @@ export function analyzeTurnContext(H, S, helpers, b, alive, autoPlaysThisTurn) {
     if (market) {
       const at = Math.max(0, e.cd || 0) + market.pause;
       market.risks.push({ at, dmg: th });
-      continue;
     }
     incomingDmg += th;
     if (Number.isFinite(e.cd) && e.cd < minIncomingCd) minIncomingCd = e.cd;
   }
+  // Only enemy hits are eligible for tank cover. Trades settle against their owner's block.
+  const attackDamage = incomingDmg;
+  const seatDamage = b.seats?.length ? new Map() : null;
+  const seatIncoming = seat => {
+    if (!seatDamage) return 0;
+    if (!seatDamage.has(seat)) seatDamage.set(seat, getSeatIncomingDmg(b, seat, imminentAttackers, attackDamage));
+    return seatDamage.get(seat);
+  };
   if (market) {
     projectMarketDamage(b, market);
     incomingDmg = market.damage;
@@ -46,7 +53,7 @@ export function analyzeTurnContext(H, S, helpers, b, alive, autoPlaysThisTurn) {
 
   const playerHp = b.player?.hp || 0;
   const playerMaxHp = b.player?.maxHp || 75;
-  const playerGold = STATE?.run?.gold ?? b.run?.gold ?? 0;
+  const playerGold = b.raw?.base?.gold ?? STATE?.run?.gold ?? b.run?.gold ?? 0;
   const curBlock = b.player?.block || 0;
   // CEO `acquire` steals `floor(totalBlock / 2)` before attacking -> need `2 * incoming - 1` total block so `ceil(B/2) >= incoming`!
   const ceoAcquiring = alive.some(e => e.id === 'ceo' && e.key === 'acquire' && !e.st?.inject && isImminentFoe(e));
@@ -69,7 +76,7 @@ export function analyzeTurnContext(H, S, helpers, b, alive, autoPlaysThisTurn) {
       if (i === meIdx) continue;
       const s = b.seats[i];
       if (!s || s.out || s.down) continue;
-      const sInc = getSeatIncomingDmg(b, s, alive, incomingDmg);
+      const sInc = seatIncoming(s);
       if (s.st?.cover || s.st?.coverall) {
         if (s.ended || !hasThornsFoeEarly) {
           totalCoverSpare += Math.max(0, (s.block || 0) - sInc - (hasThornsFoeEarly ? 6 : 0));
@@ -78,7 +85,7 @@ export function analyzeTurnContext(H, S, helpers, b, alive, autoPlaysThisTurn) {
         otherNonCoverUnblocked += Math.max(0, sInc - (s.block || 0));
       }
     }
-    mateCoverSurplus = Math.max(0, totalCoverSpare - otherNonCoverUnblocked);
+    mateCoverSurplus = Math.min(attackDamage, Math.max(0, totalCoverSpare - otherNonCoverUnblocked));
   }
   const needBlock = Math.max(0, rawNeedBlock - mateCoverSurplus);
 
@@ -335,6 +342,7 @@ export function analyzeTurnContext(H, S, helpers, b, alive, autoPlaysThisTurn) {
     helpers,
     autoPlaysThisTurn,
     isLiveBattle,
+    seatIncoming,
     market,
     isImminentFoe,
     incomingDmg,

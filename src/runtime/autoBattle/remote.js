@@ -6,6 +6,55 @@ import { HARD_BUG_BOOST } from '../cards/meta.js';
 const NO_GIFT_BLOCK_CARDS = new Set(['t_cover', 't_keep', 't_check']);
 export const V7_MATE_TO_CARDS = new Set(['p_ward', 'p_power', 'p_undo', 'p_canary']);
 
+// V17 updates these objects from feed()/note(). A detached local run remains writable.
+export function hasRunFeed(state) {
+  const b = state?.bv?.b;
+  return Boolean((b?.far && b.base) ||
+    (typeof state?.world?.note === 'function' && Array.isArray(state.world.s?.who)));
+}
+
+// The view catches up with the authoritative snapshot after the animations finish.
+export function seatUnavailable(bv) {
+  const b = bv?.b;
+  if (!b?.far) return false;
+  const snap = b.base;
+  const i = bv.me ?? snap?.me;
+  const seat = snap?.seats?.[i];
+  return Boolean(bv.down || bv.timeup || b.fell || snap?.over || snap?.player?.hp <= 0 ||
+    (snap?.me != null && (snap.me !== i || !seat)) || seat?.down || seat?.out);
+}
+
+// The co-op engine closes an Omega window without emitting a fresh snapshot.
+// Count the actual dialogs when mounted, excluding the other desktop windows.
+export function battlePopups(bv) {
+  if (!bv?.b?.base?.popups || !bv.root?.querySelectorAll) return null;
+  return bv.root.querySelectorAll('.pops .w10.msg button.x, .popup button:first-of-type');
+}
+
+// A teammate's play, a pal change or a timer tick can replace base before our own move resolves.
+export function waitingForAction(pending, bv) {
+  const { b } = bv;
+  if (pending.battle !== b || pending.me !== bv.me || Date.now() - pending.sentAt >= 1800) return false;
+  const snap = b.base;
+  if ((snap?.turn ?? b.turn ?? 0) !== pending.turn) return false;
+  const { action, base } = pending;
+  if (action.type === 'end') return !bv.ended;
+  if (action.type === 'unend') return bv.ended;
+  if (!snap || !base || snap === base) return true;
+  switch (action.type) {
+    case 'play': return snap.hand?.some(c => c.uid === action.uid) && pending.plays === bv._cbPlaysTurn;
+    case 'popup': return snap.popups === base.popups;
+    case 'stuff': return snap.hand?.some(c => c.uid === action.uid);
+    case 'untrash': return snap.trash?.some(c => c.uid === action.uid);
+    case 'generate':
+    case 'tab': return snap.tab?.n === base.tab?.n && snap.tab?.ok === base.tab?.ok && pending.tabbed === bv._cbTabbedTurn;
+    case 'lever': return snap.lev?.n === base.lev?.n && snap.lev?.on === base.lev?.on;
+    case 'answer': return !!snap.player?.st?.perm;
+    case 'buyOut': return snap.player?.st?.[action.key] === base.player?.st?.[action.key];
+    default: return false;
+  }
+}
+
 // Matches V7 `CoopBattle` `O9(id) === 'block'`: personal block skill cards that can be dragged/sent via `b.to = seat`
 // to grant their full block directly to any alive teammate (works in both 2p and 3-4p co-op!).
 export function isGiftableBlockCard(CARDS, card) {
@@ -60,7 +109,7 @@ export function chooseBestCoopMate(bv, b, cardId, incomingDmg = 0) {
     if (i === me) continue;
     const s = seats[i];
     if (!s || s.out || s.down) continue;
-    candidates.push({ i, s, cls: bv?.classes?.[i] || '' });
+    candidates.push({ i, s, cls: s.cls || bv?.classes?.[i] || '' });
   }
   if (!candidates.length) return -1;
 
@@ -121,6 +170,9 @@ export function adaptBattle(S, bv, rawB, playsThisTurn = 0, { allowEndedProbe = 
   }
 
   const run = bv?.run || STATE?.run || {};
+  const meSeat = snap.me ?? bv?.me ?? 0;
+  const seats = Array.isArray(snap.seats) ? snap.seats : null;
+  const role = seats?.[meSeat]?.cls || bv?.classes?.[meSeat] || run.cls;
   const relicSet = new Set(run.relics || []);
   const player = {
     hp: snap.player.hp ?? 0,
@@ -251,7 +303,7 @@ export function adaptBattle(S, bv, rawB, playsThisTurn = 0, { allowEndedProbe = 
       (player.st.craft || 0) +
       (player.st.liq || 0) +
       (player.st.boost || 0) +
-      (run.cls === 'ferris' ? 2 : 0);
+      (role === 'ferris' ? 2 : 0);
     if (has('keyboard') && !keyedFlag) v += 8;
     if (rawB.rule?.mine) v *= rawB.rule.mine;
     if (player.st.focus) v *= 2;
@@ -286,7 +338,7 @@ export function adaptBattle(S, bv, rawB, playsThisTurn = 0, { allowEndedProbe = 
           (player.st.craft || 0) +
           (player.st.liq || 0) +
           (player.st.boost || 0) +
-          (run.cls === 'ferris' ? 2 : 0) +
+          (role === 'ferris' ? 2 : 0) +
           (has('keyboard') && !keyedFlag ? 8 : 0);
         const unfour = player.st.four && hitsThisTurn + 1 === player.st.four ? rendered / 3 : rendered;
         const unscaled = player.st.focus ? unfour / 2 : unfour;
@@ -396,9 +448,9 @@ export function adaptBattle(S, bv, rawB, playsThisTurn = 0, { allowEndedProbe = 
     energy: snap.energy ?? 0,
     maxEnergy: snap.maxEnergy ?? 3,
     player,
-    seats: Array.isArray(snap.seats) ? snap.seats : null,
-    seatClasses: Array.isArray(bv?.classes) ? bv.classes : [],
-    meSeat: bv?.me ?? 0,
+    seats,
+    seatClasses: seats?.map((seat, i) => seat?.cls || bv?.classes?.[i]) || bv?.classes || [],
+    meSeat,
     mateSeat: snap.mate ?? -1,
     hand,
     trash,
@@ -413,11 +465,11 @@ export function adaptBattle(S, bv, rawB, playsThisTurn = 0, { allowEndedProbe = 
     runDeck: Array.isArray(run.deck) ? run.deck : [],
     enemies,
     relics: relicSet,
-    popupCount: snap.popups || 0,
+    popupCount: battlePopups(bv)?.length ?? (snap.popups || 0),
     inspector: snap.inspector || null,
     playedThisTurn: effPlaysThisTurn,
     rule: rawB.rule || {},
-    live: rawB.live || (rawB.rule?.live ? (rawB.mirror || bv?.live?.L || null) : null),
+    live: rawB.rule?.live ? (rawB.mirror || bv?.live?.L || rawB.live || null) : rawB.live,
     waves: waveLastFlag ? [] : (rawB.rule?.waves || []),
     lastStand: () => Boolean(waveLastFlag && run.dark && !run.dark.slay),
     flags: {
@@ -449,7 +501,8 @@ export function adaptBattle(S, bv, rawB, playsThisTurn = 0, { allowEndedProbe = 
     last: lastCard,
     lastAtk: bv?._cbLastAtk || null,
     recent: Array.isArray(rawB.recent) ? rawB.recent : (Array.isArray(snap.recent) ? snap.recent : []),
-    who: () => bv?.me ?? 0,
+    who: () => meSeat,
+    heads: (n, per) => Math.round(n * (1 + per * Math.max(0, (seats?.filter(s => s && !s.out).length || 1) - 1))),
     alive: () => aliveList,
     canPlay: canPlayCard,
     cost: c => (c?.cost !== undefined ? c.cost : 0),

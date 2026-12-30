@@ -14,8 +14,8 @@ export const coopMode = {
     });
   },
 
-  analyze({ helpers, b, alive }, core) {
-    const { getSeatIncomingDmg } = helpers;
+  analyze({ b }, core) {
+    const { seatIncoming } = core;
 
     const isCoopBattle = Boolean(b.far || Array.isArray(b.seats));
     const meSeat = b.meSeat ?? 0;
@@ -29,7 +29,6 @@ export const coopMode = {
       : [{ hp: core.playerHp, maxHp: core.playerMaxHp, block: core.curBlock, st: b.player?.st || {} }];
     const weakestAllyMissingHp = Math.max(0, ...allAliveSeats.map(s => Math.max(0, (s.maxHp || 75) - (s.hp || 0))));
     const totalTeamMissingHp = allAliveSeats.reduce((sum, s) => sum + Math.max(0, (s.maxHp || 75) - (s.hp || 0)), 0);
-    const seatIncoming = s => getSeatIncomingDmg(b, s, alive, core.incomingDmg);
     const mateNeedsBlock = aliveMates.some(m => seatIncoming(m) > (m.block || 0));
     const mateInLethalDanger = aliveMates.some(m => {
       const mInc = seatIncoming(m);

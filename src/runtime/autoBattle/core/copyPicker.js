@@ -410,7 +410,7 @@ export function createCopyPickerHelpers(H, S, damageHelpers) {
         if (isJunkCard(CARDS, c.id)) return 4;
         if (c.id === 'bankrupt' && (b.player?.hp || 0) >= (b.player?.maxHp || 75) * 0.85) return 5;
         if (b.live) {
-          if (c.id === 'tr_news' && typeof b.live.forecast === 'function') return 6;
+          if (c.id === 'tr_news' && !b.live.far && typeof b.live.forecast === 'function') return 6;
           if (d.trade || (d.n?.block && !H.cfg.godMode)) return 80;
         }
         if (BASIC_FILLERS.has(normCardId(c.id))) return 10;

@@ -35,17 +35,23 @@ function forecastMove(live) {
     const price = typeof point === 'number' ? point : point?.p ?? point?.[1];
     return Number.isFinite(price) ? (price / live.p - 1) * 100 : null;
   };
-  return { end: delta(points.at(-1)), near: points.length >= 6 ? delta(points[5]) : 0 };
+  // A mirror may show eight seconds of news. Bets settle after five.
+  return { end: delta(points[Math.min(19, points.length - 1)]), near: points.length >= 6 ? delta(points[5]) : 0 };
 }
 
 export function readMarket(b, helpers, cards, horizon) {
   const live = b.live;
   const { fx = {}, mode = {}, her, p, next } = live;
-  const bets = (live.bets || []).filter(bt => bt.s == null || bt.s === (b.meSeat ?? b.me?.i));
+  const seat = b.meSeat ?? b.me?.i;
+  const bets = (live.bets || []).filter(bt => bt.s === seat || (bt.s == null && !b.seats?.length));
   const wins = [], losses = [];
+  // The co-op mirror omits cash and hurt from its compact bet tuples.
+  let payout = 0;
   for (const bt of bets) {
-    if ((p - bt.entry) * bt.side > 0) wins.push(bt);
-    else losses.push(bt);
+    if ((p - bt.entry) * bt.side > 0) {
+      wins.push(bt);
+      payout += bt.cash ?? cards[bt.side > 0 ? 'tr_up' : 'tr_down']?.n?.cash ?? 0;
+    } else losses.push(bt);
   }
   const pause = Math.max(0, fx.halt || 0, fx.hush || 0);
   const lazy = fx.lazy || 0;
@@ -62,7 +68,7 @@ export function readMarket(b, helpers, cards, horizon) {
     }
     const at = bt.left + pause;
     if (at <= horizon && at >= lazy) {
-      const dmg = bt.hurt || 10;
+      const dmg = bt.hurt ?? cards[bt.side > 0 ? 'tr_up' : 'tr_down']?.n?.hurt ?? 10;
       risks.push({ at, dmg });
       loss += dmg;
     }
@@ -100,7 +106,7 @@ export function readMarket(b, helpers, cards, horizon) {
   const rewindKill = !!(her && rewind && (rewind - her.liq) * her.side <= 0);
   return {
     gap, push, hasSetup, rewind, rewindKill,
-    bets, wins, pause, lazy, hunt, exposedHunt, risks, loss, nextEnergy, forecast, distance, movesPrice,
+    bets, wins, payout, pause, lazy, hunt, exposedHunt, risks, loss, nextEnergy, forecast, distance, movesPrice,
     canStop: available.has('tr_stop'), canTake: available.has('tr_take'), canHide: available.has('tr_iceberg'),
     canDodge: available.has('tr_lazy'), squeeze, sweep,
   };
@@ -111,7 +117,7 @@ export function projectMarketDamage(b, market) {
   const { risks } = market;
   risks.sort((a, b) => a.at - b.at);
   const st = b.player.st || {};
-  let beat = b.live.next?.beat ?? Infinity;
+  let beat = b.live.next?.beat ?? (b.live.far && Number.isFinite(b.live.t) ? 8 - (b.live.t % 8) : Infinity);
   let block = b.player.block || 0;
   let missing = 0;
   let first = Infinity;
@@ -148,7 +154,7 @@ export function scoreTrade(H, b, alive, ctx, c) {
   switch (def.id) {
     case 'tr_take':
       if (!wins.length) return -1;
-      return wins.reduce((n, bt) => n + (bt.cash || 0), 0) * (1 + (stats.pct || 50) / 100) >= live.pool ? 9000 : 1450;
+      return m.payout * (1 + (stats.pct || 50) / 100) >= live.pool ? 9000 : 1450;
     case 'tr_stop':
       return bets.length && !(fx.stop > 0) ? (m.loss ? 3800 : 950) : -1;
     case 'tr_iceberg':
@@ -167,7 +173,7 @@ export function scoreTrade(H, b, alive, ctx, c) {
       if (H.cfg.infEnergy || b.energy > 2 || live.debt?.n >= 2) return -1;
       return b.hand.some(h => h !== card && !h.neg && Number(b.cost(h)) > 0) ? 1500 : -1;
     case 'tr_news':
-      return !(fx.news > 0) && !live.forecast && !danger && b.energy >= 3 ? 280 : -1;
+      return !(fx.news > 0) && !live.fore?.length && (live.far || !live.forecast) && !danger && b.energy >= 3 ? 280 : -1;
     case 'tr_npe':
       if (fx.npe > 0 || pause || movesPrice || !m.exposedHunt || m.canHide || m.canDodge) return -1;
       return m.hunt < 1.2 ? 1700 : -1;

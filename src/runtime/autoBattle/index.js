@@ -13,14 +13,17 @@ import { ch1HardMode } from './modes/ch1Hard.js';
 import { evalTabCardValue, checkCh2TabLethal, decideCh2TabAction } from './modes/ch2.js';
 import { decideCh3LeverAction } from './modes/ch3.js';
 import { decideCh4PreAction } from './modes/ch4.js';
-import { adaptBattle, chooseBestCoopMate, chooseBestShieldGiftMate, V7_MATE_TO_CARDS } from './remote.js';
+import { adaptBattle, battlePopups, chooseBestCoopMate, chooseBestShieldGiftMate, seatUnavailable, waitingForAction, V7_MATE_TO_CARDS } from './remote.js';
 
 const MATE_TARGET_CARDS = new Set(['p_ward', 'p_undo', 'p_power', 'p_review', 'p_canary']);
 
-export function createAutoBattle(H, S, env = {}) {
+export function createAutoBattle(controller, S, env = {}) {
   const { CARDS, STATE } = S;
   const doc = env.doc !== undefined ? env.doc : (typeof document !== 'undefined' ? document : null);
   const damage = createDamageHelpers(S);
+  // Snapshot clients cannot apply local engine modifiers. Keep the user's preferences intact.
+  const snapshotCfg = { godMode: false, infEnergy: false, noJunk: false };
+  const H = { cfg: controller.cfg };
   const helpers = { ...damage, ...createTargetingHelper(S, damage), ...createCopyPickerHelpers(H, S, damage) };
 
   let autoLastBattle = null;
@@ -92,17 +95,21 @@ export function createAutoBattle(H, S, env = {}) {
   };
 
   const decideBattleAction = ({ ignoreAutoFlag = false, allowDrag = false, debug = false } = {}) => {
-    if ((!ignoreAutoFlag && !H.cfg.autoBattle) || !CARDS) return null;
+    if (!CARDS) return null;
     const bv = STATE?.bv;
     const rawB = bv?.b;
     if (!bv || !rawB || rawB.over || rawB.paused || bv.pumping) return null;
+    const popupOnly = !ignoreAutoFlag && !controller.cfg.autoBattle;
+    if (popupOnly && !(controller.cfg.noPopups && rawB.far && rawB.base?.popups > 0 && !bv.ended)) return null;
     ensureLiveFeedHooked(bv, CARDS);
     ensureQuickHooked(bv);
     if (!allowDrag && bv.drag) return null;
 
     const liveObj = bv.live && typeof bv.live === 'object' ? bv.live : null;
     if (liveObj && (!liveObj.on || liveObj.walking)) return null;
-    if (rawB.far && (!(bv.begun || bv.live) || bv.down || bv.timeup)) return null;
+    if (rawB.far && (!(bv.begun || bv.live) || seatUnavailable(bv))) return null;
+    if (rawB.far && rawB.base?.me != null && !!rawB.base.seats[rawB.base.me].ended !== !!bv.ended) return null;
+    H.cfg = rawB.far ? snapshotCfg : controller.cfg;
     const isEndedHolding = Boolean(rawB.far && bv.ended);
     if (isEndedHolding && bv.endBtn?.disabled) return null;
 
@@ -160,6 +167,7 @@ export function createAutoBattle(H, S, env = {}) {
     }
 
     if (doc && doc.querySelector('.modal, #talk, #settings:not([hidden]), #ad4:not([hidden]), #dead:not([hidden]), #board:not([hidden]), #home:not([hidden])')) return null;
+    if (popupOnly) return battlePopups(bv)?.length === 0 ? null : { type: 'popup' };
 
     const currentTurn = rawB.base?.turn ?? rawB.turn ?? 0;
     const sameTurn = rawB === autoLastBattle && currentTurn === autoLastTurn;
@@ -215,7 +223,7 @@ export function createAutoBattle(H, S, env = {}) {
     if (earlyAct) return finalizeAction(earlyAct);
 
     const alive = b.alive();
-    const hasPurgeScreen = Boolean(b.enemies?.some(e => e?.alive && e?.def?.screen));
+    const hasPurgeScreen = Boolean(b.enemies?.some(e => e?.def?.screen && (e.alive || b.rule?.dash)));
     const isRealtimeBattle = Boolean(b.live || b.rule?.live || b.rule?.dash || bv.dash);
     if (!alive.length && !b.live && !hasPurgeScreen) return null;
 
@@ -234,7 +242,7 @@ export function createAutoBattle(H, S, env = {}) {
     const ctx = analyzeTurnContext(H, S, helpers, b, alive, playsThisTurn);
     const cl = ctx.cloneLoop || {};
     const ch2 = ctx.ch2 || {};
-    const seatIncoming = ctx.coop?.seatIncoming || (s => helpers.getSeatIncomingDmg(b, s, alive, ctx.incomingDmg));
+    const { seatIncoming } = ctx;
 
     // Anti-infinite-loop guard (expanded cleanly for finite `clone` loop & `clone`+`fork_fork+` super-loop payoffs)
     const exhaustSoFar = b.far ? (b.exhaustCount || 0) : (b.exhaust?.length || 0);
@@ -513,26 +521,30 @@ export function createAutoBattle(H, S, env = {}) {
     return out;
   };
 
-  const stepAutoBattle = () => {
+  const stepAutoBattle = () => performAction();
+  const canBuyOut = key => {
+    const bv = STATE?.bv, b = bv?.b;
+    return Boolean((key === 'cage' || key === 'fold') && b?.far && typeof b.buyOut === 'function' &&
+      (bv.begun || bv.live) && !b.over && !b.paused && !bv.pumping && !bv.locked && !bv.drag && !bv.ended &&
+      !seatUnavailable(bv) && !b.base?.seats?.[bv.me]?.ended && b.base?.energy >= 1 &&
+      b.base.player?.st?.[key] && !(pendingRemote && waitingForAction(pendingRemote, bv)));
+  };
+  const buyOut = key => canBuyOut(key) && performAction(key);
+  const performAction = buyOutKey => {
     const bv = STATE?.bv;
     const rawB = bv?.b;
-    if (!bv || !rawB) return false;
+    if (!rawB || rawB.over) {
+      autoLastBattle = pendingRemote = lastPickHint = null;
+      return false;
+    }
 
     if (rawB.far && pendingRemote) {
-      const timedOut = Date.now() - pendingRemote.sentAt >= 1800;
-      const sameBattle = pendingRemote.battle === rawB;
-      const curTurn = rawB.base?.turn ?? rawB.turn ?? 0;
-      const waitingEndedFlip =
-        pendingRemote.expectEnded !== undefined &&
-        curTurn === pendingRemote.turn &&
-        bv.ended !== pendingRemote.expectEnded;
-      const waitingBaseChange =
-        pendingRemote.expectEnded === undefined && rawB.base === pendingRemote.baseRef;
-      if (sameBattle && !timedOut && (waitingEndedFlip || waitingBaseChange)) return false;
+      if (waitingForAction(pendingRemote, bv)) return false;
       pendingRemote = null;
     }
 
-    const action = decideBattleAction({ ignoreAutoFlag: false, allowDrag: false });
+    // A manual release shares the same acknowledgement guard as auto play.
+    const action = buyOutKey ? { type: 'buyOut', key: buyOutKey } : decideBattleAction();
     if (!action) return false;
 
     const currentTurn = rawB.base?.turn ?? rawB.turn ?? 0;
@@ -552,30 +564,30 @@ export function createAutoBattle(H, S, env = {}) {
       turnUsedEnergyCycle = true;
     }
 
-    const markRemoteSent = (extra = {}) => {
-      if (rawB.far) {
-        pendingRemote = {
-          battle: rawB,
-          baseRef: rawB.base,
-          turn: currentTurn,
-          sentAt: Date.now(),
-          ...extra,
-        };
-      }
-    };
+    const pending = rawB.far ? {
+      battle: rawB, base: rawB.base, me: bv.me, turn: currentTurn, action,
+      plays: bv._cbPlaysTurn, tabbed: bv._cbTabbedTurn, sentAt: Date.now(),
+    } : null;
+    const markRemoteSent = () => { pendingRemote = pending; };
 
     if (action.type === 'unend') {
       if (!rawB.far || !bv.ended || bv.timeup || bv.endBtn?.disabled) return false;
       autoUnendsThisTurn++;
       lastUnendSig = action.stateSig || '';
       bv.end?.();
-      markRemoteSent({ expectEnded: false });
+      markRemoteSent();
       return true;
     }
 
     if (action.type === 'popup') {
+      const dialogs = rawB.far && battlePopups(bv);
+      if (dialogs) {
+        if (!dialogs.length) return false;
+        dialogs[0].click();
+        return true;
+      }
       if (doc) {
-        const pop = doc.querySelector('.popup, .w10');
+        const pop = doc.querySelector('.popup, .pops .w10.msg');
         const closeBtn = pop?.querySelector('button');
         if (closeBtn) {
           closeBtn.click();
@@ -661,14 +673,19 @@ export function createAutoBattle(H, S, env = {}) {
     }
 
     if (action.type === 'play') {
-      if (rawB.far) {
-        rawB.to = action.toSeat != null && action.toSeat >= 0 ? action.toSeat : undefined;
-        if (bv.many && action.mateSeat != null && action.mateSeat >= 0 && action.mateSeat !== rawB.base?.mate) {
-          rawB.send?.('pal', { to: action.mateSeat });
+      let playedOk;
+      try {
+        if (rawB.far) {
+          rawB.to = action.toSeat != null && action.toSeat >= 0 ? action.toSeat : undefined;
+          // playAs applies explicit support targets atomically. Only indirect buffs need a separate pal switch.
+          if (rawB.to == null && bv.many && action.mateSeat >= 0 && action.mateSeat !== rawB.base?.mate) {
+            rawB.send?.('pal', { to: action.mateSeat });
+          }
         }
+        playedOk = rawB.play(action.uid, action.targetIdx, action.pickUid);
+      } finally {
+        if (rawB.far) rawB.to = undefined;
       }
-      const playedOk = rawB.play(action.uid, action.targetIdx, action.pickUid);
-      if (rawB.far) rawB.to = undefined;
       const isRealtimePlay = Boolean(rawB.live || rawB.rule?.live || rawB.rule?.dash || bv.dash);
       if (playedOk) {
         if (!isRealtimePlay) autoPlaysThisTurn++;
@@ -679,7 +696,8 @@ export function createAutoBattle(H, S, env = {}) {
         markRemoteSent();
         return true;
       }
-      if (!isRealtimePlay && (!rawB.far || !bv.ended)) {
+      if (rawB.far) return false;
+      if (!isRealtimePlay) {
         bv.end?.();
         markRemoteSent();
       }
@@ -690,7 +708,7 @@ export function createAutoBattle(H, S, env = {}) {
       if (rawB.far && bv.ended) return false;
       const vimPending = !!(bv.q3 && bv.quitLeft > 1);
       bv.end?.();
-      if (!vimPending) markRemoteSent();
+      if (!vimPending && !bv.asking) markRemoteSent();
       return true;
     }
 
@@ -721,9 +739,9 @@ export function createAutoBattle(H, S, env = {}) {
   const stepAutoQte = nowMs => {
     const bv = STATE?.bv;
     if (bv) ensureQuickHooked(bv);
-    if (!H.cfg.autoBattle || !doc) return false;
+    if (!controller.cfg.autoBattle || !doc) return false;
     const rawB = bv?.b;
-    if (!bv || !rawB || rawB.over || bv.down || bv.timeup) {
+    if (!bv || !rawB || rawB.over || bv.down || bv.timeup || seatUnavailable(bv)) {
       if (bv) bv._cbQuick = null;
       return false;
     }
@@ -793,12 +811,12 @@ export function createAutoBattle(H, S, env = {}) {
     return fireQtePointerDown(fallbackBtn);
   };
 
-  if (!H._noAutoLoop && typeof setTimeout === 'function') {
+  if (!controller._noAutoLoop && typeof setTimeout === 'function') {
     const tickAuto = () => {
       let acted = false;
       try { acted = stepAutoBattle(); } catch {}
-      const sp = Math.max(1, Number(H.cfg.speedMult) || 1);
-      const delay = H.cfg.autoBattle
+      const sp = Math.max(1, Number(controller.cfg.speedMult) || 1);
+      const delay = controller.cfg.autoBattle
         ? Math.max(70, Math.round((acted ? 220 : 140) / sp))
         : 350;
       setTimeout(tickAuto, delay);
@@ -810,7 +828,7 @@ export function createAutoBattle(H, S, env = {}) {
       try { res = stepAutoQte(); } catch {}
       const bv = STATE?.bv;
       const active = res || bv?._cbQuick;
-      const delay = H.cfg.autoBattle && bv?.b && !bv.b.over
+      const delay = controller.cfg.autoBattle && bv?.b && !bv.b.over
         ? (active ? 25 : bv.quick ? 120 : 350)
         : 350;
       setTimeout(tickQte, delay);
@@ -818,5 +836,5 @@ export function createAutoBattle(H, S, env = {}) {
     setTimeout(tickQte, 200);
   }
 
-  return { stepAutoBattle, stepAutoQte, getBattleHint };
+  return { stepAutoBattle, stepAutoQte, getBattleHint, canBuyOut, buyOut };
 }
