@@ -63,9 +63,10 @@ const V15_ONLY_SYMS = new Set(['KEY_RUSH', 'SIDE']);
 const V17_ONLY_SYMS = new Set(['ACH_ALL']);
 const DARK_ONLY_SYMS = new Set(['KEY_DARK', 'KEY_DARK_NG', 'KEY_DARK_RAW', 'DARK', 'setSceneDark']);
 
-for (const [version, entryId, gameId, phoneId] of [
+for (const [version, entryId, gameId, phoneId, cssId = 'ypWZgfZ-', helper = 'h'] of [
   ['v17', 'BPwLYSAr', 'B6rpRbZB', 'BZJ-mKXs'],
   ['v17-update', 'D4a23wU_', 'E7cP0Tvh', 'BnaNgFfF'],
+  ['v17-en', 'BOxRDrF6', 'IyZ2lR0K', 'QXtcurMU', 'mr5X9eKE', 'v'],
 ]) {
   const indexPath = path.join(bundleDir, 'index-' + version + '.js');
   const gamePath = path.join(bundleDir, 'game-' + version + '.js');
@@ -74,12 +75,17 @@ for (const [version, entryId, gameId, phoneId] of [
   const split = resolveSplitEntry(base + 'index-' + entryId + '.js', fs.readFileSync(indexPath, 'utf8'));
   assert.ok(split, version + ' split entry');
   assert.equal(split.gameUrl, base + 'game-' + gameId + '.js');
-  assert.deepEqual(split.cssUrls, [base + 'game-ypWZgfZ-.css']);
-  assert.deepEqual(split.initHelper, { url: base + 'phone-' + phoneId + '.js', exportName: 'h' });
+  assert.deepEqual(split.cssUrls, [base + 'game-' + cssId + '.css']);
+  assert.deepEqual(split.initHelper, { url: base + 'phone-' + phoneId + '.js', exportName: helper });
 
   const raw = fs.readFileSync(gamePath, 'utf8');
   const { code: patched, symbols } = patchGameCode(raw, base);
   checkGameText(raw, symbols);
+  if (version === 'v17-en') {
+    assert.equal(symbols.LOCALE_TR, 's');
+    assert.equal(symbols.BattleEngine, 'PC');
+    assert.ok(patched.includes('._shouldBlockAds?.()'), 'vending ad toggle is bound');
+  }
   const missing = Object.entries(symbols).filter(([, v]) => !v).map(([k]) => k);
   assert.deepEqual(missing, [], version + ' missing game symbols');
   assert.ok(

@@ -320,7 +320,8 @@ export function uiBindings(code, symbols) {
   const camps = [...code.matchAll(/,([\w$]+)\.camp,\w+\.map\(/g)].map(m => m[1]);
   const ops = match(/name:([\w$]+)\.purge,snd:/);
   const bluff = match(/,([\w$]+)\.pick\.map\(\w+=>[\w$]+\(\[\w+\]\)\)/);
-  const vend = match(/\?([\w$]+)\[\w+\.act\]:\w+\.code\}/);
+  // The English build wraps vending labels in a short-label formatter.
+  const vend = match(/\?(?:[\w$]+\()?([\w$]+)\[\w+\.act\]\)?:\w+\.code\}/);
   const ad = match(/\.fillText\(([\w$]+)\.watch,\d+,/);
   const alameda = match(/herpool[`'"]\},[\w$]+\([`'"]span[`'"],([\w$]+)\.name\)/);
   const mech = match(/mech4[`'"],\{at:[^}]+\},([\w$]+)\.name,[`'"]{2},[`'"]foe/);
