@@ -103,23 +103,6 @@ export function mountOverlay({ hack, cfg, saveCfg, getApi, styleCss, version = '
   $s('#tb').addEventListener('pointerup', endDrag);
   $s('#tb').addEventListener('pointercancel', endDrag);
 
-  let lastOnline = null;
-  const syncOnlineLock = isOnline => {
-    const on = !!isOnline;
-    if (on === lastOnline) return;
-    lastOnline = on;
-    menuWin.classList.toggle('online', on);
-    $$s('[data-solo]').forEach(container => {
-      if (container.matches('input, select, button')) container.disabled = on;
-      container.querySelectorAll('input, select, button').forEach(el => {
-        el.disabled = on;
-      });
-    });
-    const api = getApi();
-    api?.applySpeed?.(cfg.speedMult);
-    api?.syncDarkMode?.();
-  };
-
   const updateStatus = mountStatusBar(shadow, cfg, saveCfg, getApi, hack._raf);
 
   // Tabs
@@ -465,13 +448,13 @@ export function mountOverlay({ hack, cfg, saveCfg, getApi, styleCss, version = '
     }
     info.textContent = getApi()?.addCardToHand(cardSelEl.value, cfg.cardUpgraded)
       ? msg('ui.added_to_hand')
-      : msg('ui.error.solo_required');
+      : msg('ui.error.not_playable');
   });
   $s('#b-card-deck').addEventListener('click', () => {
     const info = $s('#cardMsg');
     info.textContent = getApi()?.addCardToDeck(cardSelEl.value, cfg.cardUpgraded)
       ? msg('ui.added_to_deck')
-      : msg('ui.error.solo_required');
+      : msg('ui.start_a_run_first');
   });
 
   $s('#b-purge').addEventListener('click', () => getApi()?.purgeJunk());
@@ -544,7 +527,6 @@ export function mountOverlay({ hack, cfg, saveCfg, getApi, styleCss, version = '
     const show = !host.hidden && cfg.watermark;
     const advise = !host.hidden && (cfg.agi || cfg.agiBattle);
     const state = show || advise ? api?.getState() : null;
-    if (api) syncOnlineLock(state?.isOnline ?? api.isOnline());
     updateStatus(show ? state : null);
     if (advise) advisorHud.update(state);
     else advisorHud.clear();

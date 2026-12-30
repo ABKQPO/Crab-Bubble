@@ -39,7 +39,7 @@ function statusFields(bar, root) {
     for (const [key, field] of Object.entries(fields)) field.label.data = msg('ui.' + key) + ' ';
   }
   for (const [index, names] of [
-    ['codex', 'hp', 'gold', 'compute_label', 'block', 'multiplayer'],
+    ['codex', 'hp', 'gold', 'compute_label', 'block'],
     ['achievements', 'deck', 'relics', 'charge', 'round', 'stacks', 'turn', 'auto_battle', 'play_hints', 'fps'],
   ].entries()) {
     for (const key of names) {
@@ -88,7 +88,6 @@ export function mountStatusBar(root, cfg, saveCfg, getApi, frame) {
     field('gold', run, st.gold);
     field('compute_label', battle, st.energy + '/' + st.maxEnergy);
     field('block', battle, st.block);
-    field('multiplayer', st.isOnline);
     field('deck', run, st.deckCount);
     field('relics', run, st.relicCount);
     field('charge', run && st.darkLight != null, st.darkLight + '%', st.darkLight <= 15);

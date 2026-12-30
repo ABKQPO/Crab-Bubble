@@ -12,13 +12,12 @@ Multilingual browser trainer for **Fishing Crab Adventure** ([https://cubk.cn/ru
 
 ## Features
 
-- **Online Co-op Safe Mode**
-  - Automatically detects multiplayer rooms & PvE co-op runs (`run.net` / `RemoteBattle` / room lobby) and locks all balance-breaking cheats, stat/deck/world edits, and Game Speed (`1.00x` enforced) at both UI and runtime hook layers (online status shown in the status bar)
-  - Preserves fair-play tools in co-op: **AGI** (`Play Advisor (Hints)`, `Auto Battle` with full `RemoteBattle` server-sync, Tank `t_*` & Priest `p_*` party AI + teammate `pal` selection, and `Deck Advisor`) plus `No Visual FX` and the status bar
+The panel uses the same settings across runs. Actions depend on the controls and data the game exposes. Server-managed values may be read-only or change with the next battle update.
+
 - **Combat & Effects**
   - `God Mode`, `One-Hit Kill`, `No Popups`, `No Ads`, `No Junk Cards` (also blocks Chapter 2 permanent `debt` & MadIndie `dk_slop` babble), `Infinite Compute` (0-cost plays), `Damage Mult` (`1x` – `20x`, also amplifies Ultraman valuation crashes)
   - **No Ads** blocks forced shake ads along with their Compute or HP penalties, and lets you claim the vending machine’s random ad discount without playing a video (preserving the one-discount limit). Popups and Junk cards remain independently toggleable.
-  - Edit Block and status effect stacks on yourself or any selected enemy during solo battles from the **Effects** tab.
+  - Edit Block and status effect stacks on yourself or any selected enemy during battle from the **Effects** tab.
   - `Instant Win` (handles normal enemies, C++ `cheater` BSOD kill, Omega phase 2, Ultraman bankruptcy, and Dark Mode multi-wave evacuation/rescue cleanly), `+999 Block`, `Draw +3`, `+3 Compute`, `Clear Popups & Debuffs` (also clears `cite` fake rules, `deadlock` locks, and MadIndie masks/`dk_slop`)
 - **Add & Deck**
   - Browse and filter cards across all four chapters (including production variants) with live card previews; add base or upgraded copies to your hand or deck, or redraw your hand on demand.

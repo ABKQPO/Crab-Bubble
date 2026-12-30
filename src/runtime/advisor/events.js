@@ -86,7 +86,7 @@ export function scoreRouteChoice(routeInput, profile, S) {
       else if (profile.hpPct < 0.5) add(-14, '+25% Foe Dmg');
       break;
     case 'nolog':
-      if (profile.isCoop) add(-12, 'Hidden Intents');
+      if (profile.hasTeam) add(-12, 'Hidden Intents');
       else add(6, '4-Card Picks');
       break;
     case 'friday':

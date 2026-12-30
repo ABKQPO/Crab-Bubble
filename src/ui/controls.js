@@ -33,7 +33,6 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     return icons.get(key).cloneNode(true);
   }
   el('shield').parentElement.prepend(iconFor(':shield'));
-  const enabled = () => api()?.isOnline() === false;
   const cardInfo = (id, up, live, bugs) => {
     const d = ex()?.info(id);
     if (!d) return [];
@@ -184,7 +183,6 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
   );
   const note = (id, fn, success = '') => {
     try {
-      if (!enabled()) throw Error(msg('ui.solo_runs_only'));
       fn();
       el(id).textContent = success;
       tick();
@@ -224,7 +222,7 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     chosenCard?.classList.remove('chosen');
     chosenCard = cards.find(row => row.id === id)?.button;
     chosenCard?.classList.add('chosen');
-    el('b-card-hand').disabled = el('b-card-deck').disabled = !id || !enabled();
+    el('b-card-hand').disabled = el('b-card-deck').disabled = !id;
   }
   function filterRows(rows, input, current) {
     const query = input.value.trim().toLowerCase();
@@ -422,7 +420,7 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     el('set-' + k).onclick = set;
     watch('val-' + k, set);
   }
-  const saves = mountSaves({ root, el, hack, enabled, api });
+  const saves = mountSaves({ root, el, hack, api });
   const saveLabel = k => chapterLabel(api()?.getGameText?.(), saveChapters[k]);
   let stamp = null,
     editing = null;
@@ -436,7 +434,7 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
         d = JSON.parse(raw),
         r = d.run,
         items = [];
-      if (!r || r.net || !Number.isFinite(r.gold)) throw Error(msg('ui.no_local_save_found'));
+      if (!r || !Number.isFinite(r.gold)) throw Error(msg('ui.no_local_save_found'));
       for (const [id, title, max] of [
         ['gold', 'ui.gold', 99999999],
         ['maxHp', 'ui.max_hp', 999999],
@@ -473,7 +471,7 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     setTimeout(() => URL.revokeObjectURL(a.href), 3000);
   };
   el('saveApply').onclick = () => {
-    if (!editing || !enabled() || !onTitleScreen()) return;
+    if (!editing || !onTitleScreen()) return;
     try {
       const { k, raw, d, items } = editing;
       if (localStorage.getItem(k) !== raw || el('saveKey').value !== k) {
@@ -568,7 +566,7 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
       return;
     }
     if (tab !== 'run' && tab !== 'effect' && tab !== 'library') return;
-    if (!enabled()) return;
+    if (!ex()) return;
     if (tab === 'library') return owned();
     const s = ex().scene(),
       b = s.b;

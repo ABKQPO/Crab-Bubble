@@ -336,11 +336,11 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
   if (id === 't_slam' || id === 't_switch' || id === 't_double' || id === 't_keep' || id === 't_zero') {
     if (profile.blocks >= 5 || profile.playerClass === 'tank') add(12, 'Block Engine');
   }
-  if (id === 'p_deploy' && profile.isCoop) {
+  if (id === 'p_deploy' && profile.hasTeam) {
     add(14, 'Team Draw/Turn');
-  } else if (id === 'p_lts' && profile.isCoop) {
+  } else if (id === 'p_lts' && profile.hasTeam) {
     add(10, 'Team Block/Turn');
-  } else if ((id === 'p_ward' || id === 'p_undo' || id === 'p_power' || id === 'p_canary' || id === 'p_review' || id === 'p_shared' || id === 'p_merge' || id === 'p_restore' || id === 'p_pair' || id === 'p_rolling' || id === 't_cover' || id === 't_anchor' || id === 't_share' || id === 't_freeze') && profile.isCoop) {
+  } else if ((id === 'p_ward' || id === 'p_undo' || id === 'p_power' || id === 'p_canary' || id === 'p_review' || id === 'p_shared' || id === 'p_merge' || id === 'p_restore' || id === 'p_pair' || id === 'p_rolling' || id === 't_cover' || id === 't_anchor' || id === 't_share' || id === 't_freeze') && profile.hasTeam) {
     add(8, 'Co-op Value');
   }
   if (id === 'p_suite' && (profile.weaks >= 2 || profile.vulns >= 2)) {
@@ -492,12 +492,12 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
   // --- 3. Deck Balance & Curve Needs ---
   const blockRatio = profile.deckSize ? profile.blocks / profile.deckSize : 0;
   const atkRatio = profile.deckSize ? profile.attacks / profile.deckSize : 0;
-  const cardBlock = (stats.block || 0) + (stats.tb || 0) + (profile.isCoop ? (stats.mb || 0) : 0) + (normId === 'nt_desktop' ? (stats.v || 0) : 0);
+  const cardBlock = (stats.block || 0) + (stats.tb || 0) + (profile.hasTeam ? (stats.mb || 0) : 0) + (normId === 'nt_desktop' ? (stats.v || 0) : 0);
   const cardDraw = (id === 'op_rush' ? 0 : (stats.draw || 0)) + (stats.td || 0);
   const cardEn =
     (id === 'op_last' || id === 'bl_skip' ? 0 : (stats.en || 0)) +
     (stats.e || 0) +
-    (profile.isCoop ? (stats.me || 0) : 0) +
+    (profile.hasTeam ? (stats.me || 0) : 0) +
     (id === 'dk_ups' ? 2 : 0) +
     (id === 'ad_unlock' ? (stats.v || 1) : 0);
   const cardHeal = (stats.heal || 0) + (stats.th || 0);

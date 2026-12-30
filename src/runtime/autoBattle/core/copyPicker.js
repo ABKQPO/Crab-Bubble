@@ -1,7 +1,6 @@
 // Secondary hand-card picker for clone, fork_fork, fork_upstream, x_paste, transmute, st_cold, lq_swap, lq_burn.
 
 import { isJunkCard, BASIC_FILLERS } from '../../cards/meta.js';
-import { isCheatEnabled } from '../../online.js';
 
 export function createCopyPickerHelpers(H, S, damageHelpers) {
   const { CARDS } = S;
@@ -86,7 +85,7 @@ export function createCopyPickerHelpers(H, S, damageHelpers) {
     if (d.id === 'martyr' && !hasAnyRiirSource(b)) return -1;
     if (d.id === 'own_system' && !hasDeckCard(b, (_hc, hd) => hd.kw?.includes('move'))) return -1;
     if (d.id === 'arcmutex' && !hasDeckCard(b, (_hc, hd) => hd.kw?.includes('borrow'))) return -1;
-    if (d.id === 'pain' && (isCheatEnabled(H, S, 'godMode') || !hasAnySelfDmgSource(b))) return -1;
+    if (d.id === 'pain' && (H.cfg.godMode || !hasAnySelfDmgSource(b))) return -1;
     if (d.id === 'p_power' && co.isCoopBattle && !co.anyMateNotEnded) return -1;
     if (d.id === 'x_short' && (b.hand.length > 4 || b.player?.st?.focus || !ctx?.hasPlayableAttack)) return -1;
     if (d.id === 'inj_system' && !alive.some(e => !e.st?.inject && !e.def?.ultra)) return -1;
@@ -98,14 +97,14 @@ export function createCopyPickerHelpers(H, S, damageHelpers) {
     if (d.id === 'op_four' && (b.player?.st?.four || 9) <= (c.up && d.up?.v != null ? d.up.v : (d.n?.v || 4))) return -1;
     if (d.id === 'op_drink' && playerHp >= playerMaxHp) return -1;
     if (d.id === 'op_wire' && ctx?.ops && !ctx.ops.hasSirenFoe) return -1;
-    if (d.id === 'op_pain' && (isCheatEnabled(H, S, 'godMode') || ctx?.ops?.opPainCapped || !hasAnySelfDmgSource(b))) return -1;
+    if (d.id === 'op_pain' && (H.cfg.godMode || ctx?.ops?.opPainCapped || !hasAnySelfDmgSource(b))) return -1;
     if (d.id === 'x_reset') return -1;
     if ((d.id === 't_slam' || d.id === 't_switch' || d.id === 't_double') && curBlock <= 0) return -1;
     const baseId = d.pic || d.id;
     const normId = normCardId(d.id);
     if (baseId === 'hand_artisan' && b.player?.st?.artisan) return -1;
-    if (!isCheatEnabled(H, S, 'godMode') && (baseId === 'leak' || baseId === 'lv_margin' || d.id === 'op_adren' || d.id === 'op_both' || d.id === 'nightly' || c.bugs?.includes('halt'))) return -1;
-    if (!isCheatEnabled(H, S, 'godMode') && c.id === 'lq_flash' && ctx && !ctx.needsMoreEnergy) return -1;
+    if (!H.cfg.godMode && (baseId === 'leak' || baseId === 'lv_margin' || d.id === 'op_adren' || d.id === 'op_both' || d.id === 'nightly' || c.bugs?.includes('halt'))) return -1;
+    if (!H.cfg.godMode && c.id === 'lq_flash' && ctx && !ctx.needsMoreEnergy) return -1;
 
     // `fork_upstream` (only reachable when `clone` copies it, since `fork_fork.pickOf` excludes `fork_upstream`):
     if (baseId === 'fork_upstream') {

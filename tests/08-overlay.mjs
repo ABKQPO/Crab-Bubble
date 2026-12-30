@@ -180,8 +180,8 @@ async function testAdRules() {
     [b, 'far'],
   ]) {
     obj[key] = true;
-    assert.equal(b.shake(), true, key);
-    assert.equal(await bv.show({ type: 'ad' }), 'ad', key);
+    assert.equal(b.shake(), false, key);
+    assert.equal(await bv.show({ type: 'ad' }), undefined, key);
     delete obj[key];
   }
 }
@@ -231,10 +231,10 @@ async function testVendingAds() {
     ctx.stock.off = 0;
     obj[key] = key !== 'noAds';
     await ctx.watch();
-    assert.ok(calls.includes('play'), key);
+    assert.equal(calls.includes('play'), key === 'noAds', key);
     delete obj[key];
   }
-  assert.equal(ctx.meta.ads.length, 4);
+  assert.equal(ctx.meta.ads.length, 1);
   H.cfg.noAds = true;
   ctx.stock.off = 0;
   ctx.view.shot.fill = async () => { throw new Error('refresh failed'); };
@@ -256,12 +256,13 @@ export async function run() {
   assert.deepEqual(panelSize(912, 320, 510, 700), { menuWidth: 510, menuHeight: 320 });
   assert.ok(PROTECT_KEYS.has('crab-save-4'));
   assert.equal(html.match(/data-c="noAds"/g)?.length, 1);
-  assert.match(html, /data-p="combat" data-solo="1"[^]*?data-c="noAds"><span>屏蔽广告<\/span>/);
+  assert.doesNotMatch(html, /data-solo|coop-bar/);
+  assert.match(html, /data-p="combat"[^]*?data-c="noAds"><span>屏蔽广告<\/span>/);
   assert.equal(msgAt('ui.no_ads', 'en_US'), 'No Ads');
   testSettings();
   testStatusBar();
   testResizeFrames();
   await testAdRules();
   await testVendingAds();
-  console.log('  [PASS] status placement, title screens, config migration, ad costs, queued ads, vending discounts and co-op guards');
+  console.log('  [PASS] status placement, title screens, config migration, ad costs, queued ads, vending discounts and independent toggles');
 }

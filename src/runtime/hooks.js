@@ -1,8 +1,6 @@
 // Prototype hooks on BattleEngine, 3D Engine FX, BattleView, World, and speed multiplier.
-// All balance-affecting cheat hooks are automatically bypassed in Online Co-op mode (`isOnlineMode`).
 
 import { isJunkCard } from './cards/meta.js';
-import { isOnlineMode, isCheatEnabled } from './online.js';
 
 export { isJunkCard };
 
@@ -240,7 +238,7 @@ export const trackBattleEvent = (bv, ev, CARDS = null) => {
 
 export const ensureLiveFeedHooked = (bv, CARDS = null) => {
   const live = bv?.live;
-  if (!bv?.b?.far || !live || typeof live.feed !== 'function' || live._cbFeedHooked) return;
+  if (!bv?.b || !live || typeof live.feed !== 'function' || live._cbFeedHooked) return;
   live._cbFeedHooked = true;
   const origFeed = live.feed;
   live.feed = function (...args) {
@@ -308,7 +306,7 @@ export const ensureQuickHooked = bv => {
 };
 
 export function installHooks(H, S) {
-  const shouldBlockAds = () => isCheatEnabled(H, S, 'noAds');
+  const shouldBlockAds = () => !!H.cfg.noAds;
   H._shouldBlockAds = shouldBlockAds;
 
   const {
@@ -330,7 +328,7 @@ export function installHooks(H, S) {
   } = S;
 
   const ensureFullLight = (run, world) => {
-    if (!isCheatEnabled(H, S, 'infLight') || !run?.dark) return false;
+    if (!H.cfg.infLight || !run?.dark) return false;
     const changed = run.dark.light !== 100;
     if (changed) run.dark.light = 100;
     if (world) {
@@ -344,7 +342,7 @@ export function installHooks(H, S) {
     if (!wv?.dark) return;
     const rig = getWorldRig?.();
     if (!rig) return;
-    const bright = isCheatEnabled(H, S, 'noDarkness');
+    const bright = H.cfg.noDarkness;
     const zone = wv.zone ?? 0;
     if (bright) {
       if (rig.sun && rig.sun0 != null) rig.sun.intensity = rig.sun0;
@@ -398,7 +396,7 @@ export function installHooks(H, S) {
   const syncBattleDarkVisuals = bv => {
     if (!setSceneDark || !bv?.stg?.scene) return;
     const ud = bv.stg.scene.userData;
-    const bright = isCheatEnabled(H, S, 'noDarkness');
+    const bright = H.cfg.noDarkness;
     if (bright && ud?.dark) {
       setSceneDark(bv.stg, false);
     } else if (!bright && bv.run?.dark && !ud?.dark) {
@@ -434,7 +432,7 @@ export function installHooks(H, S) {
     if (bp.cost) {
       const origCost = bp.cost;
       bp.cost = function (card) {
-        if (isCheatEnabled(H, S, 'infEnergy')) {
+        if (H.cfg.infEnergy) {
           const base = origCost.call(this, card);
           return base === 'X' ? 'X' : 0;
         }
@@ -446,13 +444,13 @@ export function installHooks(H, S) {
       const origPlay = bp.play;
       bp.play = function (...args) {
         ensureFullLight(this.run);
-        if (isCheatEnabled(H, S, 'infEnergy')) {
+        if (H.cfg.infEnergy) {
           this.energy = Math.max(this.energy, this.maxEnergy || 3);
         }
         const ok = origPlay.apply(this, args);
         if (ok) {
           ensureFullLight(this.run);
-          if (isCheatEnabled(H, S, 'infEnergy')) {
+          if (H.cfg.infEnergy) {
             this.energy = Math.max(this.energy, this.maxEnergy || 3);
           }
         }
@@ -464,7 +462,6 @@ export function installHooks(H, S) {
       const origOutgoing = bp.outgoing;
       bp.outgoing = function (dmg) {
         const base = origOutgoing.call(this, dmg);
-        if (isOnlineMode(S)) return base;
         if (H.cfg.oneShot) return Math.max(base, 1) * 9999;
         const mul = Number(H.cfg.dmgMult) || 1;
         return mul > 1 ? Math.floor(base * mul) : base;
@@ -474,7 +471,7 @@ export function installHooks(H, S) {
     if (bp.wound) {
       const origWound = bp.wound;
       bp.wound = function (...args) {
-        if (isCheatEnabled(H, S, 'godMode')) return;
+        if (H.cfg.godMode) return;
         return origWound.apply(this, args);
       };
     }
@@ -482,7 +479,7 @@ export function installHooks(H, S) {
     if (bp.loseHp) {
       const origLoseHp = bp.loseHp;
       bp.loseHp = function (...args) {
-        if (isCheatEnabled(H, S, 'godMode')) return;
+        if (H.cfg.godMode) return;
         return origLoseHp.apply(this, args);
       };
     }
@@ -493,15 +490,15 @@ export function installHooks(H, S) {
       const origShake = bp.shake;
       bp.shake = function (...args) {
         // Pre-1.8 upstream configurations used noPopups for shake ads.
-        if (!('noAds' in H.cfg) && isCheatEnabled(H, S, 'noPopups')) return;
-        if (this.ch4 && !this.far && shouldBlockAds()) return false;
+        if (!('noAds' in H.cfg) && H.cfg.noPopups) return;
+        if (this.ch4 && shouldBlockAds()) return false;
         return origShake.apply(this, args);
       };
     }
     if (bp.popups) {
       const origPopups = bp.popups;
       bp.popups = function (...args) {
-        if (isCheatEnabled(H, S, 'noPopups')) return;
+        if (H.cfg.noPopups) return;
         return origPopups.apply(this, args);
       };
     }
@@ -510,7 +507,7 @@ export function installHooks(H, S) {
     if (bp.add) {
       const origAdd = bp.add;
       bp.add = function (id, ...rest) {
-        if (isCheatEnabled(H, S, 'noJunk') && isJunkCard(CARDS, id)) return;
+        if (H.cfg.noJunk && isJunkCard(CARDS, id)) return;
         return origAdd.call(this, id, ...rest);
       };
     }
@@ -518,7 +515,7 @@ export function installHooks(H, S) {
     if (bp.debt) {
       const origDebt = bp.debt;
       bp.debt = function (...args) {
-        if (isCheatEnabled(H, S, 'noJunk')) return;
+        if (H.cfg.noJunk) return;
         return origDebt.apply(this, args);
       };
     }
@@ -526,7 +523,7 @@ export function installHooks(H, S) {
     if (bp.babble) {
       const origBabble = bp.babble;
       bp.babble = function (...args) {
-        if (isCheatEnabled(H, S, 'noJunk')) return;
+        if (H.cfg.noJunk) return;
         return origBabble.apply(this, args);
       };
     }
@@ -534,7 +531,7 @@ export function installHooks(H, S) {
     if (bp.crave) {
       const origCrave = bp.crave;
       bp.crave = function (...args) {
-        if (isCheatEnabled(H, S, 'noJunk')) return;
+        if (H.cfg.noJunk) return;
         return origCrave.apply(this, args);
       };
     }
@@ -542,7 +539,6 @@ export function installHooks(H, S) {
     if (bp.sink) {
       const origSink = bp.sink;
       bp.sink = function (pct) {
-        if (isOnlineMode(S)) return origSink.call(this, pct);
         if (H.cfg.oneShot) {
           if (this.flags?.val) this.flags.val.coup = true;
           return origSink.call(this, Math.max(pct || 0, 1000));
@@ -585,9 +581,10 @@ export function installHooks(H, S) {
     };
   }
   const ensureSubShowHooked = bv => {
-    if (!bv?.b?.far) return;
+    if (!bv?.b) return;
     const proto = Object.getPrototypeOf(bv);
-    if (!proto || proto === BattleView?.prototype || proto._cbShowHooked || typeof proto.show !== 'function') return;
+    if (!proto || proto === BattleView?.prototype || proto._cbShowHooked) return;
+    if (!Object.hasOwn(proto, 'show') || typeof proto.show !== 'function') return;
     const origSubShow = proto.show;
     proto._cbShowHooked = true;
     proto.show = function (ev, ...rest) {
@@ -623,7 +620,7 @@ export function installHooks(H, S) {
     const origShow = BattleView.prototype.show;
     BattleView.prototype.show = function (ev, ...rest) {
       // The toggle may have changed while a previously emitted ad was queued.
-      if (ev?.type === 'ad' && this.b?.ch4 && !this.b.far && shouldBlockAds()) {
+      if (ev?.type === 'ad' && this.b?.ch4 && shouldBlockAds()) {
         return Promise.resolve();
       }
       if (ev && !ev._cbTracked) {
@@ -641,7 +638,7 @@ export function installHooks(H, S) {
       if (out && typeof out.step === 'function') {
         const origStep = out.step;
         out.step = function (...sArgs) {
-          if (isCheatEnabled(H, S, 'infLight') && STATE?.run?.dark) {
+          if (H.cfg.infLight && STATE?.run?.dark) {
             ensureFullLight(STATE.run, STATE.world);
             return false;
           }
@@ -651,7 +648,7 @@ export function installHooks(H, S) {
       if (out && typeof out.dig === 'function') {
         const origDig = out.dig;
         out.dig = function (...dArgs) {
-          if (isCheatEnabled(H, S, 'infLight') && STATE?.run?.dark) {
+          if (H.cfg.infLight && STATE?.run?.dark) {
             ensureFullLight(STATE.run, STATE.world);
             return;
           }
@@ -667,7 +664,7 @@ export function installHooks(H, S) {
     if (wvp.shock) {
       const origShock = wvp.shock;
       wvp.shock = function (...args) {
-        if (isCheatEnabled(H, S, 'godMode')) return;
+        if (H.cfg.godMode) return;
         return origShock.apply(this, args);
       };
     }
@@ -675,7 +672,7 @@ export function installHooks(H, S) {
       const origTick = wvp.tick;
       wvp.tick = function (...args) {
         // Protect run.hp during Ch4 Mecha real-time boss (`this.mech.tick` directly deducts `ceil(maxHp/6)`)
-        if (this.mech && this.run && isCheatEnabled(H, S, 'godMode')) {
+        if (this.mech && this.run && H.cfg.godMode) {
           const origHp = this.run.hp;
           const safeFloor = Math.ceil((this.run.maxHp || 60) / 6) + 1;
           if (origHp > 0 && this.run.hp <= safeFloor) this.run.hp = safeFloor + 1;
@@ -692,14 +689,14 @@ export function installHooks(H, S) {
     if (wvp.lightAt) {
       const origLightAt = wvp.lightAt;
       wvp.lightAt = function (...args) {
-        if (isCheatEnabled(H, S, 'noDarkness')) return 1;
+        if (H.cfg.noDarkness) return 1;
         return origLightAt.apply(this, args);
       };
     }
     if (wvp.nightEnv) {
       const origNightEnv = wvp.nightEnv;
       wvp.nightEnv = function (...args) {
-        if (isCheatEnabled(H, S, 'noDarkness')) return WORLD_ENV?.[this.zone] ?? 0.9;
+        if (H.cfg.noDarkness) return WORLD_ENV?.[this.zone] ?? 0.9;
         return origNightEnv.apply(this, args);
       };
     }
@@ -709,7 +706,7 @@ export function installHooks(H, S) {
         const res = await origMount.apply(this, args);
         this._cbBright = false;
         if (ensureFullLight(this.run, this.w)) hud?.();
-        if (isCheatEnabled(H, S, 'noDarkness') && this.dark) applyWorldDarkVisuals(this);
+        if (H.cfg.noDarkness && this.dark) applyWorldDarkVisuals(this);
         return res;
       };
     }
@@ -718,7 +715,7 @@ export function installHooks(H, S) {
       wvp.torchTick = function (e, t) {
         if (ensureFullLight(this.run, this.w)) hud?.();
         const res = origTorchTick.call(this, e, t);
-        if (isCheatEnabled(H, S, 'noDarkness')) {
+        if (H.cfg.noDarkness) {
           if (!this._cbBright) applyWorldDarkVisuals(this);
           const rig = getWorldRig?.();
           if (rig) {
@@ -744,7 +741,7 @@ export function installHooks(H, S) {
   if (World?.prototype?.foesMove) {
     const origFoesMove = World.prototype.foesMove;
     World.prototype.foesMove = function (evts) {
-      if (isCheatEnabled(H, S, 'freezeFoes')) return null;
+      if (H.cfg.freezeFoes) return null;
       return origFoesMove.call(this, evts);
     };
   }
@@ -767,7 +764,7 @@ export function installHooks(H, S) {
 
   const applySpeed = mult => {
     if (!SPEEDS) return;
-    const sp = isOnlineMode(S) ? 1 : Math.max(0.5, Math.min(5, Number(mult) || 1));
+    const sp = Math.max(0.5, Math.min(5, Number(mult) || 1));
     SPEEDS[0] = sp;
     if (SPEEDS.length > 1) SPEEDS[1] = 1.8 * sp;
   };

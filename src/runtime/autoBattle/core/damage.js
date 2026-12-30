@@ -9,9 +9,8 @@ import {
   isSureOrAoe,
   isDeckSelfDmgCard,
 } from '../../cards/meta.js';
-import { isCheatEnabled } from '../../online.js';
 
-export function createDamageHelpers(H, S) {
+export function createDamageHelpers(S) {
   const { CARDS } = S;
 
   const isCardLocked = (b, c) =>

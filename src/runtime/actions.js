@@ -1,9 +1,7 @@
 import { msg } from '../lang/index.js';
 // Runtime actions exposed to the Crab-Bubble overlay: Combat, Deck, Relics, World/Run, Bosses, Meta, Saves.
-// All balance-affecting actions are blocked in Online Co-op mode (`isOnlineMode`).
 
 import { isJunkCard } from './cards/meta.js';
-import { isOnlineMode } from './online.js';
 import { evaluateChoices, evaluateForgeResult } from './advisor/index.js';
 
 export function createActions(
@@ -92,9 +90,10 @@ export function createActions(
   };
 
   const refreshBattleUI = () => {
-    if (STATE?.bv?.b) {
+    const view = STATE?.bv;
+    if (typeof view?.b?.snap === 'function' && typeof view.render === 'function') {
       try {
-        STATE.bv.render(STATE.bv.b.snap());
+        view.render(view.b.snap());
       } catch {}
     }
     if (STATE?.run && hud) {
@@ -104,12 +103,10 @@ export function createActions(
     }
   };
 
-  // 仅处理本机单人冒险。临时效果随战斗结束。
-  const local = () => !isOnlineMode(S);
   function scene() {
     const view = STATE?.bv,
       b = view?.b;
-    if (!local() || !b || b.over || b.far) return {};
+    if (!b?.player || b.over) return {};
     const units = [b.player, ...(b.enemies || []).filter(e => e.alive && !e.def?.screen && e.st)];
     return {
       view,
@@ -128,7 +125,7 @@ export function createActions(
   }
   function repaint() {
     const { view, b } = scene();
-    if (b) {
+    if (typeof b?.snap === 'function' && typeof view.render === 'function') {
       const snap = b.snap();
       if (view.live?.on) view.fresh = snap;
       view.render(snap);
@@ -160,12 +157,13 @@ export function createActions(
     } catch {}
   }
   function changeValue(unit, key, n) {
-    const { units, b } = checkedBattle();
+    const { units } = checkedBattle();
     if (!units.includes(unit)) throw Error(msg('ui.error.stale_target'));
     const shield = key === ':shield',
       target = shield ? unit : unit.st,
       k = shield ? 'block' : key;
     if (
+      !target ||
       !/^[a-zA-Z][a-zA-Z0-9_]*$/.test(k) ||
       k in Object.prototype ||
       (!shield && !statusInfo(k, 1) && !Object.hasOwn(target, k))
@@ -192,7 +190,7 @@ export function createActions(
   }
   function deckRows() {
     const run = STATE?.run;
-    if (!local() || !run) return [];
+    if (!Array.isArray(run?.deck)) return [];
     const { b } = scene();
     const rows = run.deck.map(c => ({ card: c, instances: [], permanent: true, zone: 'deck' }));
     if (!b) return rows;
@@ -206,7 +204,8 @@ export function createActions(
       ['trash', b.trash],
       ['later', b.later?.map(t => t.card)],
     ]) {
-      for (const c of pile || []) {
+      if (!Array.isArray(pile)) continue;
+      for (const c of pile) {
         if (!c?.id || seen.has(c)) continue;
         seen.add(c);
         let row = map.get(b.home?.get(c.uid));
@@ -224,7 +223,7 @@ export function createActions(
   function deckChange(card, up) {
     const { b, busy } = scene(),
       run = STATE.run;
-    if (!local() || !run || busy) throw Error(msg('ui.error.busy'));
+    if (!run || busy) throw Error(msg('ui.error.busy'));
     const rows = deckRows().filter(x => !card || x.card === card);
     if (!rows.length) throw Error(msg('ui.error.stale_deck'));
     if (up === null && (!card || (rows[0].permanent && run.deck.length < 2))) throw Error(msg('ui.keep_at_least_one_card'));
@@ -268,8 +267,10 @@ export function createActions(
     }
   }
   function redeal() {
-    const { b } = checkedBattle(),
-      n = Math.min(b.hand.length || 5, 10, b.draw_.length + b.discard.length);
+    const { b } = checkedBattle();
+    if (!Array.isArray(b.hand) || !Array.isArray(b.draw_) || !Array.isArray(b.discard) || typeof b.draw !== 'function')
+      throw Error(msg('ui.error.not_playable'));
+    const n = Math.min(b.hand.length || 5, 10, b.draw_.length + b.discard.length);
     if (!n) throw Error(msg('ui.no_cards_left_to_draw'));
     const silent = b.silent,
       old = [b.hand, b.draw_, b.discard].map(p => p.slice());
@@ -303,7 +304,7 @@ export function createActions(
     repaint();
   }
   function runValue(key, n) {
-    if (!local() || !STATE.run || !Number.isSafeInteger(n) || n < 0) throw Error(msg('ui.error.invalid_run'));
+    if (!STATE.run || !Number.isSafeInteger(n) || n < 0) throw Error(msg('ui.error.invalid_run'));
     const r = STATE.run;
     if (key === 'tickets' && r.side === 'rush' && n <= 999999) r.tickets = n;
     else if (key === 'light' && r.dark && n <= 100) {
@@ -348,7 +349,7 @@ export function createActions(
   }
   function chapterInfo() {
     const r = STATE?.run;
-    if (!r || !local()) return {};
+    if (!r) return {};
     const { b, busy } = scene();
     if (r.ch === 1 && r.hard) return { known: Object.keys(r.hard.known || {}).filter(k => r.hard.known[k]).length };
     if (r.ch !== 4) return {};
@@ -430,7 +431,6 @@ export function createActions(
     evaluateForge: (cardId, bugs, opts) => evaluateForgeResult(H, S, cardId, bugs, opts),
     getLocaleTranslator: () => (typeof LOCALE_TR === 'function' ? LOCALE_TR : null),
     getGameText: () => gameText,
-    isOnline: () => isOnlineMode(S),
     getDeckSnapshot: () =>
       (STATE?.run?.deck || []).map(c => ({
         id: c.id,
@@ -503,9 +503,8 @@ export function createActions(
     },
 
     syncCombat() {
-      if (isOnlineMode(S)) return;
       if (STATE?.bv?.b && !STATE.bv.b.over) {
-        if (H.cfg.infEnergy) {
+        if (H.cfg.infEnergy && Number.isFinite(STATE.bv.b.energy)) {
           STATE.bv.b.energy = Math.max(STATE.bv.b.energy, STATE.bv.b.maxEnergy || 3);
         }
         refreshBattleUI();
@@ -516,23 +515,21 @@ export function createActions(
       const r = STATE?.run;
       const b = STATE?.bv?.b;
       const inBattle = !!(b && !b.over);
-      const isOnline = isOnlineMode(S);
-      const snap = inBattle && b.far ? (b.base && b.base.player ? b.base : STATE?.bv?.snap || {}) : null;
-      const bPlayer = snap ? snap.player : b?.player;
+      const live = b?.base?.player ? b.base : b?.player ? b : STATE?.bv?.snap;
+      const bPlayer = live?.player;
       return {
         inRun: !!r,
         inBattle,
         inWorld: !!(r && STATE?.world && STATE?.wv && !inBattle),
-        isOnline,
         fps: Math.round(ENGINE?.fps || 60),
         hp: inBattle ? (bPlayer?.hp ?? r?.hp ?? 0) : (r?.hp ?? 0),
         maxHp: inBattle ? (bPlayer?.maxHp ?? r?.maxHp ?? 0) : (r?.maxHp ?? 0),
         gold: r?.gold ?? 0,
         deckCount: r?.deck?.length ?? 0,
         relicCount: r?.relics?.length ?? 0,
-        turn: inBattle ? (snap ? (snap.turn ?? b.turn ?? 0) : b.turn) : 0,
-        energy: inBattle ? (snap ? (snap.energy ?? 0) : b.energy) : 0,
-        maxEnergy: inBattle ? (snap ? (snap.maxEnergy ?? 3) : b.maxEnergy) + (STATE.bv?.live?.spare || 0) : 0,
+        turn: inBattle ? (live?.turn ?? b.turn ?? 0) : 0,
+        energy: inBattle ? (live?.energy ?? 0) : 0,
+        maxEnergy: inBattle ? (live?.maxEnergy ?? 3) + (STATE.bv?.live?.spare || 0) : 0,
         block: inBattle ? (bPlayer?.block ?? 0) : 0,
         depth: r?.loop?.depth ?? 0,
         round: r?.side === 'rush' ? r.round || 0 : 0,
@@ -641,82 +638,69 @@ export function createActions(
 
     // --- Combat Actions ---
     instantWin() {
-      if (isOnlineMode(S)) return false;
       const bv = STATE?.bv;
-      if (!bv || !bv.b || bv.b.over) return false;
-      const b = bv.b;
+      const b = bv?.b;
+      if (!b?.flags || b.over || typeof b.alive !== 'function') return false;
+      const cheater = b.alive().some(e => e.def?.cheater);
+      const live = typeof b.live?.win === 'function';
+      const rescue = !b.flags.val && b.rule?.rescue && typeof b.rescue === 'function';
+      if (cheater && typeof b.crash !== 'function') return false;
+      if (!cheater && !live && !rescue && (typeof b.win !== 'function' || !Array.isArray(b.enemies))) return false;
+
       b.paused = null;
       b.flags.compile = null;
-      const cheater = b.alive().find(e => e.def.cheater);
-      if (cheater) {
-        b.crash('overflow');
-        bv.pump();
-        return true;
-      }
-      if (b.live && typeof b.live.win === 'function') {
-        b.live.win();
-        bv.pump?.();
-        return true;
-      }
-      if (b.flags?.val) {
-        b.flags.val.coup = true;
-        b.flags.val.v = 0;
-        if (typeof b.valCheck === 'function') b.valCheck();
-        if (!b.over) {
+      if (cheater) b.crash('overflow');
+      else if (live) b.live.win();
+      else {
+        if (b.flags.val) {
+          b.flags.val.coup = true;
+          b.flags.val.v = 0;
+          b.valCheck?.();
+        } else {
+          if (Array.isArray(b.waves)) b.waves.length = 0;
+          if (rescue) b.rescue();
+          else if (b.rule?.horde) b.flags.rescued = true;
+        }
+        if (!rescue && !b.over) {
           for (const e of b.enemies) {
             e.hp = 0;
             e.alive = false;
           }
           b.win();
         }
-        bv.pump();
-        return true;
       }
-      if (Array.isArray(b.waves)) b.waves.length = 0;
-      if (b.rule?.rescue && typeof b.rescue === 'function') {
-        b.rescue();
-        bv.pump();
-        return true;
-      }
-      if (b.rule?.horde) b.flags.rescued = true;
-      for (const e of b.enemies) {
-        e.hp = 0;
-        e.alive = false;
-      }
-      b.win();
-      bv.pump();
+      bv.pump?.();
       return true;
     },
 
     addBlock(n = 999) {
-      if (isOnlineMode(S)) return false;
-      if (!STATE?.bv?.b || STATE.bv.b.over) return false;
-      STATE.bv.b.gainBlock(n);
+      const b = STATE?.bv?.b;
+      if (b?.over || typeof b?.gainBlock !== 'function') return false;
+      b.gainBlock(n);
       refreshBattleUI();
       return true;
     },
 
     drawCards(n = 3) {
-      if (isOnlineMode(S)) return false;
-      if (!STATE?.bv?.b || STATE.bv.b.over) return false;
-      STATE.bv.b.draw(n);
-      STATE.bv.pump();
+      const b = STATE?.bv?.b;
+      if (b?.over || typeof b?.draw !== 'function') return false;
+      b.draw(n);
+      STATE.bv.pump?.();
       refreshBattleUI();
       return true;
     },
 
     refillEnergy() {
-      if (isOnlineMode(S)) return false;
-      if (!STATE?.bv?.b || STATE.bv.b.over) return false;
-      STATE.bv.b.energy = Math.max(STATE.bv.b.energy, STATE.bv.b.maxEnergy || 3) + 3;
+      const b = STATE?.bv?.b;
+      if (b?.over || !Number.isFinite(b?.energy)) return false;
+      b.energy = Math.max(b.energy, b.maxEnergy || 3) + 3;
       refreshBattleUI();
       return true;
     },
 
     clearPopupsAndDebuffs() {
-      if (isOnlineMode(S)) return false;
-      if (!STATE?.bv?.b) return false;
-      const b = STATE.bv.b;
+      const b = STATE?.bv?.b;
+      if (!b?.player?.st) return false;
       if (b.ch4 && chapterInfo().clear) clearMobile();
       b.popupCount = 0;
       for (const k of [
@@ -734,7 +718,7 @@ export function createActions(
       if (b.flags?.halt) b.flags.halt = false;
       if (b.live?.debt) b.live.debt = null;
       for (const pile of [b.hand, b.draw_, b.discard, b.exhaust]) {
-        if (!pile) continue;
+        if (!Array.isArray(pile)) continue;
         for (const c of pile) {
           delete c.lock;
           delete c.urge;
@@ -751,19 +735,17 @@ export function createActions(
 
     // --- Deck & Relics Actions ---
     addCardToHand(id, up = false) {
-      if (isOnlineMode(S)) return false;
-      if (!CARDS?.[id] || !makeCard || !STATE?.bv?.b || STATE.bv.b.over) return false;
+      if (!CARDS?.[id] || !makeCard || !Array.isArray(STATE?.bv?.b?.hand) || STATE.bv.b.over) return false;
       STATE.bv.b.hand.push(makeCard(id, !!(up && CARDS[id].up)));
       refreshBattleUI();
       return true;
     },
 
     addCardToDeck(id, up = false) {
-      if (isOnlineMode(S)) return false;
       if (!CARDS?.[id] || !addCard || !STATE?.run) return false;
       const upgraded = !!(up && CARDS[id].up);
       addCard(STATE.run, id, upgraded);
-      if (STATE.bv?.b && !STATE.bv.b.over && makeCard) {
+      if (Array.isArray(STATE.bv?.b?.draw_) && !STATE.bv.b.over && makeCard) {
         STATE.bv.b.draw_.push(makeCard(id, upgraded));
         refreshBattleUI();
       }
@@ -772,8 +754,7 @@ export function createActions(
     },
 
     upgradeAllDeck() {
-      if (isOnlineMode(S)) return 0;
-      if (!STATE?.run || !CARDS) return 0;
+      if (!Array.isArray(STATE?.run?.deck) || !CARDS) return 0;
       let cnt = 0;
       for (const c of STATE.run.deck) {
         if (!c.up && CARDS[c.id]?.up) {
@@ -783,6 +764,7 @@ export function createActions(
       }
       if (STATE.bv?.b) {
         for (const pile of [STATE.bv.b.hand, STATE.bv.b.draw_, STATE.bv.b.discard, STATE.bv.b.exhaust]) {
+          if (!Array.isArray(pile)) continue;
           for (const c of pile) {
             if (!c.up && CARDS[c.id]?.up) c.up = true;
           }
@@ -794,14 +776,14 @@ export function createActions(
     },
 
     purgeJunk() {
-      if (isOnlineMode(S)) return 0;
-      if (!STATE?.run) return 0;
+      if (!Array.isArray(STATE?.run?.deck)) return 0;
       const before = STATE.run.deck.length;
       STATE.run.deck = STATE.run.deck.filter(c => !isJunkCard(CARDS, c.id));
       let removed = before - STATE.run.deck.length;
       if (STATE.bv?.b) {
         for (const k of ['hand', 'draw_', 'discard', 'exhaust']) {
           const arr = STATE.bv.b[k];
+          if (!Array.isArray(arr)) continue;
           const b0 = arr.length;
           STATE.bv.b[k] = arr.filter(c => !isJunkCard(CARDS, c.id));
           removed += b0 - STATE.bv.b[k].length;
@@ -813,13 +795,12 @@ export function createActions(
     },
 
     addRelic(id) {
-      if (isOnlineMode(S)) return false;
       if (!RELICS?.[id] || !addRelic || !STATE?.run) return false;
       if (!STATE.run.relics.includes(id)) {
         addRelic(STATE.run, id);
       }
-      if (STATE.bv?.b) {
-        STATE.bv.b.relics.add(id);
+      STATE.bv?.b?.relics?.add?.(id);
+      if (STATE.bv?.b?.player) {
         STATE.bv.b.player.maxHp = Math.max(STATE.bv.b.player.maxHp, STATE.run.maxHp);
         STATE.bv.b.player.hp = Math.min(STATE.bv.b.player.maxHp, Math.max(STATE.bv.b.player.hp, STATE.run.hp));
         refreshBattleUI();
@@ -831,7 +812,6 @@ export function createActions(
     },
 
     unlockAllRelics() {
-      if (isOnlineMode(S)) return 0;
       if (!STATE?.run || !RELICS || !addRelic) return 0;
       let added = 0;
       for (const id of Object.keys(RELICS)) {
@@ -839,9 +819,9 @@ export function createActions(
           addRelic(STATE.run, id);
           added++;
         }
-        if (STATE.bv?.b) STATE.bv.b.relics.add(id);
+        STATE.bv?.b?.relics?.add?.(id);
       }
-      if (STATE.bv?.b) {
+      if (STATE.bv?.b?.player) {
         STATE.bv.b.player.maxHp = STATE.run.maxHp;
         STATE.bv.b.player.hp = STATE.run.hp;
         refreshBattleUI();
@@ -854,12 +834,11 @@ export function createActions(
 
     // --- Run & World Actions ---
     setHp(val) {
-      if (isOnlineMode(S)) return;
       if (!STATE?.run) return;
       const v = Math.max(1, Math.floor(Number(val) || 1));
       STATE.run.maxHp = Math.max(STATE.run.maxHp, v);
       STATE.run.hp = v;
-      if (STATE.bv?.b) {
+      if (STATE.bv?.b?.player) {
         STATE.bv.b.player.maxHp = Math.max(STATE.bv.b.player.maxHp, v);
         STATE.bv.b.player.hp = v;
         refreshBattleUI();
@@ -870,12 +849,11 @@ export function createActions(
     },
 
     setMaxHp(val) {
-      if (isOnlineMode(S)) return;
       if (!STATE?.run) return;
       const v = Math.max(1, Math.floor(Number(val) || 1));
       STATE.run.maxHp = v;
       STATE.run.hp = Math.min(STATE.run.hp, v);
-      if (STATE.bv?.b) {
+      if (STATE.bv?.b?.player) {
         STATE.bv.b.player.maxHp = v;
         STATE.bv.b.player.hp = Math.min(STATE.bv.b.player.hp, v);
         refreshBattleUI();
@@ -886,11 +864,10 @@ export function createActions(
     },
 
     fullHeal() {
-      if (isOnlineMode(S)) return;
       if (!STATE?.run) return;
       STATE.run.hp = STATE.run.maxHp;
       if (STATE.run.dark) STATE.run.dark.light = 100;
-      if (STATE.bv?.b) {
+      if (STATE.bv?.b?.player) {
         STATE.bv.b.player.hp = STATE.bv.b.player.maxHp;
         refreshBattleUI();
       } else {
@@ -900,7 +877,6 @@ export function createActions(
     },
 
     setGold(val) {
-      if (isOnlineMode(S)) return;
       if (!STATE?.run) return;
       STATE.run.gold = Math.max(0, Math.floor(Number(val) || 0));
       refreshBattleUI();
@@ -908,7 +884,6 @@ export function createActions(
     },
 
     addGold(delta) {
-      if (isOnlineMode(S)) return;
       if (!STATE?.run) return;
       STATE.run.gold = Math.max(0, (STATE.run.gold || 0) + Math.floor(Number(delta) || 0));
       refreshBattleUI();
@@ -916,8 +891,7 @@ export function createActions(
     },
 
     revealMap() {
-      if (isOnlineMode(S)) return false;
-      if (!STATE?.world) return false;
+      if (typeof STATE?.world?.seen?.fill !== 'function') return false;
       STATE.world.seen.fill(1);
       if (STATE.run?.dark) {
         STATE.run.dark.light = 100;
@@ -932,8 +906,7 @@ export function createActions(
     },
 
     unlockGates() {
-      if (isOnlineMode(S)) return false;
-      if (!STATE?.world) return false;
+      if (!STATE?.world?.s?.gates) return false;
       if (GATES) {
         for (const g of GATES) STATE.world.s.gates[g.id] = 1;
       }
@@ -958,8 +931,7 @@ export function createActions(
     },
 
     resetWorldServices() {
-      if (isOnlineMode(S)) return false;
-      if (!STATE?.world) return false;
+      if (!STATE?.world?.s) return false;
       STATE.world.s.used = {};
       STATE.world.s.talked = {};
       STATE.world.s.stock = null;
@@ -969,7 +941,6 @@ export function createActions(
     },
 
     fightBoss(bossId) {
-      if (isOnlineMode(S)) return false;
       if (!STATE?.run || STATE.bv) return false;
       if (STATE.wv) {
         STATE.wv.busy = true;
@@ -1144,7 +1115,6 @@ export function createActions(
 
     // --- Meta & Progression ---
     unlockCodex() {
-      if (isOnlineMode(S)) return 0;
       if (!META || !CODEX_LIST) return 0;
       for (const id of [...CODEX_LIST, ...(CODEX_LIST2 || []), ...(CODEX_LIST3 || []), ...(CODEX_LIST4 || [])]) {
         if (!META.seen.includes(id)) META.seen.push(id);
@@ -1155,7 +1125,6 @@ export function createActions(
     },
 
     unlockAchievements() {
-      if (isOnlineMode(S)) return 0;
       if (!META || (!ACH_ALL && !ACH_MAP)) return 0;
       const ids = ACH_ALL
         ? Object.keys(ACH_ALL)
@@ -1174,7 +1143,6 @@ export function createActions(
     },
 
     unlockEndless() {
-      if (isOnlineMode(S)) return;
       if (!META) return;
       META.wins = Math.max(1, META.wins || 0);
       if (!META.loop) META.loop = { best: 0, runs: 0 };
@@ -1192,7 +1160,6 @@ export function createActions(
     },
 
     resetRunSave() {
-      if (isOnlineMode(S)) return;
       try {
         removeProtectedKey(KEY_SAVE || 'crab-save');
         removeProtectedKey(KEY_SAVE2 || 'crab-save-2');
@@ -1210,7 +1177,6 @@ export function createActions(
     },
 
     resetMetaSave() {
-      if (isOnlineMode(S)) return;
       if (META) {
         META.seen.length = 0;
         META.achieved.length = 0;

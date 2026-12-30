@@ -1,7 +1,6 @@
 // Smart Auto Battle & Battle Play Advisor controller:
 // Pure side-effect-free `decideBattleAction` shared by `getBattleHint()` (Play Advisor) and `stepAutoBattle()` (Auto Battle).
 
-import { isOnlineMode } from '../online.js';
 import { ensureLiveFeedHooked, ensureQuickHooked } from '../hooks.js';
 import { createDamageHelpers } from './core/damage.js';
 import { createTargetingHelper } from './core/targeting.js';
@@ -21,7 +20,7 @@ const MATE_TARGET_CARDS = new Set(['p_ward', 'p_undo', 'p_power', 'p_review', 'p
 export function createAutoBattle(H, S, env = {}) {
   const { CARDS, STATE } = S;
   const doc = env.doc !== undefined ? env.doc : (typeof document !== 'undefined' ? document : null);
-  const damage = createDamageHelpers(H, S);
+  const damage = createDamageHelpers(S);
   const helpers = { ...damage, ...createTargetingHelper(S, damage), ...createCopyPickerHelpers(H, S, damage) };
 
   let autoLastBattle = null;
@@ -64,24 +63,6 @@ export function createAutoBattle(H, S, env = {}) {
     return `${b.turn}|${b.energy}|${b.popupCount || 0}|${b.canTab?.() ? 1 : 0}|${b.canLever?.() ? 1 : 0}:${b.lever || 0}|${handSig}|${stSig}|${foeSig}|${seatSig}`;
   };
 
-  const getEffH = () =>
-    isOnlineMode(S)
-      ? {
-          ...H,
-          cfg: {
-            ...H.cfg,
-            godMode: false,
-            oneShot: false,
-            infEnergy: false,
-            dmgMult: 1,
-            noPopups: false,
-            noJunk: false,
-            infLight: false,
-            noDarkness: false,
-          },
-        }
-      : H;
-
   const readElRect = el => {
     if (!el || typeof el.getBoundingClientRect !== 'function') return null;
     const r = el.getBoundingClientRect();
@@ -120,13 +101,10 @@ export function createAutoBattle(H, S, env = {}) {
     if (!allowDrag && bv.drag) return null;
 
     const liveObj = bv.live && typeof bv.live === 'object' ? bv.live : null;
-    const coopReady = liveObj ? (liveObj.on && !liveObj.walking) : Boolean(bv.begun || bv.live);
-    if (rawB.far && (!coopReady || bv.down || bv.timeup)) return null;
-    if (!rawB.far && liveObj && (!liveObj.on || liveObj.walking)) return null;
+    if (liveObj && (!liveObj.on || liveObj.walking)) return null;
+    if (rawB.far && (!(bv.begun || bv.live) || bv.down || bv.timeup)) return null;
     const isEndedHolding = Boolean(rawB.far && bv.ended);
     if (isEndedHolding && bv.endBtn?.disabled) return null;
-
-    const effH = getEffH();
 
     // In-battle manual `pick` modal (`.modal .row > button.card[data-uid]`) hint
     if (!isEndedHolding && bv.locked) {
@@ -134,7 +112,7 @@ export function createAutoBattle(H, S, env = {}) {
         const modalBtns = [...doc.querySelectorAll('.modal .row > button.card[data-uid]')];
         if (modalBtns.length) {
           const modalUids = new Set(modalBtns.map(el => Number(el.getAttribute('data-uid'))));
-          const bCheck = rawB.far ? adaptBattle(S, bv, rawB, autoPlaysThisTurn) : rawB;
+          const bCheck = adaptBattle(S, bv, rawB, autoPlaysThisTurn);
           if (!bCheck) return null;
           if (
             lastPickHint &&
@@ -153,7 +131,7 @@ export function createAutoBattle(H, S, env = {}) {
           const sourceCard = (bCheck.hand || []).find(c => !modalUids.has(c.uid) && CARDS[c.id]?.pick);
           if (sourceCard) {
             const aliveCheck = bCheck.alive();
-            const ctxCheck = aliveCheck.length ? analyzeTurnContext(effH, S, helpers, bCheck, aliveCheck, autoPlaysThisTurn) : null;
+            const ctxCheck = aliveCheck.length ? analyzeTurnContext(H, S, helpers, bCheck, aliveCheck, autoPlaysThisTurn) : null;
             const clCheck = ctxCheck?.cloneLoop || {};
             const sDef = CARDS[sourceCard.id];
             const sCost = Number(bCheck.cost(sourceCard)) || 0;
@@ -183,15 +161,13 @@ export function createAutoBattle(H, S, env = {}) {
 
     if (doc && doc.querySelector('.modal, #talk, #settings:not([hidden]), #ad4:not([hidden]), #dead:not([hidden]), #board:not([hidden]), #home:not([hidden])')) return null;
 
-    const currentTurn = rawB.far ? (rawB.base?.turn ?? rawB.turn ?? 0) : rawB.turn;
+    const currentTurn = rawB.base?.turn ?? rawB.turn ?? 0;
     const sameTurn = rawB === autoLastBattle && currentTurn === autoLastTurn;
     const playsThisTurn = sameTurn ? autoPlaysThisTurn : (rawB.playedThisTurn || 0);
     const unendsThisTurn = sameTurn ? autoUnendsThisTurn : 0;
     const activeLastUnendSig = sameTurn ? lastUnendSig : '';
 
-    const b = rawB.far
-      ? adaptBattle(S, bv, rawB, playsThisTurn, { allowEndedProbe: isEndedHolding })
-      : rawB;
+    const b = adaptBattle(S, bv, rawB, playsThisTurn, { allowEndedProbe: isEndedHolding });
     if (!b || b.over) return null;
 
     let endedStateSig = '';
@@ -255,7 +231,7 @@ export function createAutoBattle(H, S, env = {}) {
     if (compileAct) return finalizeAction(compileAct);
 
     // 4. Analyze turn context & lazily activate mode plugins
-    const ctx = analyzeTurnContext(effH, S, helpers, b, alive, playsThisTurn);
+    const ctx = analyzeTurnContext(H, S, helpers, b, alive, playsThisTurn);
     const cl = ctx.cloneLoop || {};
     const ch2 = ctx.ch2 || {};
     const seatIncoming = ctx.coop?.seatIncoming || (s => helpers.getSeatIncomingDmg(b, s, alive, ctx.incomingDmg));
@@ -288,7 +264,7 @@ export function createAutoBattle(H, S, env = {}) {
     const gatedLog = debug ? [] : null;
     const candidates = [];
     for (const card of b.hand) {
-      const candidate = evaluateCard(effH, S, helpers, b, alive, ctx, card, { gatedLog });
+      const candidate = evaluateCard(H, S, helpers, b, alive, ctx, card, { gatedLog });
       if (candidate) candidates.push(candidate);
     }
 
@@ -330,7 +306,7 @@ export function createAutoBattle(H, S, env = {}) {
       let pickIdx = 0;
       let pickVal = -1;
       for (let i = 0; i < b.recent.length; i++) {
-        const v = evalTabCardValue(effH, S, helpers, b, alive, ctx, b.recent[i]);
+        const v = evalTabCardValue(H, S, helpers, b, alive, ctx, b.recent[i]);
         if (v > pickVal) { pickVal = v; pickIdx = i; }
       }
       const act = { type: 'generate', pickIdx, cardId: b.recent[pickIdx]?.id || '', reason: `GEN #${pickIdx + 1}` };
@@ -344,7 +320,7 @@ export function createAutoBattle(H, S, env = {}) {
       if (dragCard && dragDef) {
         const dragEval =
           candidates.find(c => c.card.uid === dragCard.uid) ||
-          evaluateCard(effH, S, helpers, b, alive, ctx, dragCard);
+          evaluateCard(H, S, helpers, b, alive, ctx, dragCard);
         if (dragCard.urge == null && dragDef.target === 'enemy') {
           const targetIdx =
             dragEval && dragEval.targetIdx >= 0
@@ -395,14 +371,14 @@ export function createAutoBattle(H, S, env = {}) {
     }
 
     // 5a. Chapter 4 interactive UI actions (`perm` permission answer / `cage` buyout)
-    const ch4PreAct = decideCh4PreAction({ H: effH, S, helpers, b, alive, ctx, candidates });
+    const ch4PreAct = decideCh4PreAction({ H, S, helpers, b, alive, ctx, candidates });
     if (ch4PreAct) return finalizeAction(ch4PreAct, buildTrace(ch4PreAct));
 
     // 5b. Thin local combination planners (exact multi-card lethal & unified threshold interrupts)
     let plannerResult = null;
     for (const planner of PLANNERS) {
       if (typeof planner?.plan === 'function') {
-        plannerResult = planner.plan({ H: effH, S, helpers, b, alive, ctx, candidates, debug });
+        plannerResult = planner.plan({ H, S, helpers, b, alive, ctx, candidates, debug });
         if (plannerResult?.action) break;
       }
     }
@@ -433,7 +409,7 @@ export function createAutoBattle(H, S, env = {}) {
     // 6. Chapter 2 Tab completion (`copilot` replay / `deepseek` generate)
     // Free zero-hallucination Copilot `Tab` lethal takes priority over non-lethal plays even when `best.score >= 800`!
     if (best?.reason !== 'KILL ALL' && best?.reason !== 'LETHAL LINE') {
-      const tabLethal = checkCh2TabLethal(effH, S, helpers, b, alive, ctx);
+      const tabLethal = checkCh2TabLethal(H, S, helpers, b, alive, ctx);
       if (tabLethal) return finalizeAction(tabLethal, buildTrace(tabLethal, orderTrace, plannerTrace));
     }
     if (!plannerResult || plannerResult.plannerKind === 'budget') {
@@ -442,12 +418,12 @@ export function createAutoBattle(H, S, env = {}) {
         (cl.genIgniteCloneIdx ?? -1) >= 0 && best?.reason !== 'KILL ALL' && best?.reason !== 'CLEAR WAVE'
       );
       if (!best || locksOutTab || canGenIgniteLoopNow || best.score < 800) {
-        const tabAct = decideCh2TabAction(effH, S, helpers, b, alive, ctx, best, !best || locksOutTab);
+        const tabAct = decideCh2TabAction(H, S, helpers, b, alive, ctx, best, !best || locksOutTab);
         if (tabAct) return finalizeAction(tabAct, buildTrace(tabAct, orderTrace, plannerTrace));
       }
 
       // 7. Chapter 3 Leverage (`Tab` -> `b.pullLever()`)
-      const leverAct = decideCh3LeverAction(effH, S, helpers, b, alive, ctx, best);
+      const leverAct = decideCh3LeverAction(H, S, helpers, b, alive, ctx, best);
       if (leverAct) return finalizeAction(leverAct, buildTrace(leverAct, orderTrace, plannerTrace));
     }
 
@@ -559,7 +535,7 @@ export function createAutoBattle(H, S, env = {}) {
     const action = decideBattleAction({ ignoreAutoFlag: false, allowDrag: false });
     if (!action) return false;
 
-    const currentTurn = rawB.far ? (rawB.base?.turn ?? rawB.turn ?? 0) : rawB.turn;
+    const currentTurn = rawB.base?.turn ?? rawB.turn ?? 0;
     if (rawB !== autoLastBattle || currentTurn !== autoLastTurn) {
       autoLastBattle = rawB;
       autoLastTurn = currentTurn;
@@ -821,9 +797,9 @@ export function createAutoBattle(H, S, env = {}) {
     const tickAuto = () => {
       let acted = false;
       try { acted = stepAutoBattle(); } catch {}
-      const sp = isOnlineMode(S) ? 1 : Math.max(1, Number(H.cfg.speedMult) || 1);
+      const sp = Math.max(1, Number(H.cfg.speedMult) || 1);
       const delay = H.cfg.autoBattle
-        ? Math.max(70, Math.round((acted ? (isOnlineMode(S) ? 260 : 220) : 140) / sp))
+        ? Math.max(70, Math.round((acted ? 220 : 140) / sp))
         : 350;
       setTimeout(tickAuto, delay);
     };
@@ -832,9 +808,10 @@ export function createAutoBattle(H, S, env = {}) {
     const tickQte = () => {
       let res = false;
       try { res = stepAutoQte(); } catch {}
-      const active = Boolean(res || STATE?.bv?._cbQuick);
-      const delay = H.cfg.autoBattle
-        ? (active ? 25 : (STATE?.bv?.b?.far && !STATE.bv.b.over ? 120 : 350))
+      const bv = STATE?.bv;
+      const active = res || bv?._cbQuick;
+      const delay = H.cfg.autoBattle && bv?.b && !bv.b.over
+        ? (active ? 25 : bv.quick ? 120 : 350)
         : 350;
       setTimeout(tickQte, delay);
     };

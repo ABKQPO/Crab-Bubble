@@ -27,9 +27,7 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
         <button class="tab" data-t="misc">${text('ui.settings')}</button>
       </div>
       <div class="content">
-      <div class="coop-bar" id="coop-bar">${text('ui.coop.restriction')}</div>
-
-      <div class="pane active" data-p="combat" data-solo="1">
+      <div class="pane active" data-p="combat">
         <div class="sep">${text('ui.combat_rules')}</div>
         <div class="grid2">
           <label class="chk"><input type="checkbox" data-c="godMode"><span>${text('ui.god_mode')}</span></label>
@@ -60,7 +58,7 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
         <button class="btn" id="b-clear-fx">${text('ui.clear_pop_ups_debuffs')}</button>
       </div>
 
-      <div class="pane" data-p="deck" data-solo="1">
+      <div class="pane" data-p="deck">
         <div class="sep">${text('ui.cards')}</div>
         <input type="text" id="card-filter" placeholder="${text('ui.search_by_card_or_archetype')}">
         <input type="hidden" id="card-sel"><div id="cardList" class="options"></div><button class="preview" data-help="card" id="cardPreview"></button>
@@ -79,7 +77,7 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
         </div>
       </div>
 
-      <div class="pane" data-p="run" data-solo="1">
+      <div class="pane" data-p="run">
         <div class="sep">${text('ui.run_stats')}</div>
         <div class="row">
           ${text('ui.hp')}<input type="number" id="in-hp" placeholder="${text('ui.hp')}" value="999">
@@ -116,7 +114,7 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
         </div>
       </div>
 
-      <div class="pane" data-p="effect" data-solo="1">
+      <div class="pane" data-p="effect">
  <div class="sep">${text('ui.target')}</div>
  <select id="target" aria-label="${text('ui.target')}"></select>
  <div class="row" data-help="shield">${text('ui.block')}<input id="shield" type="number" min="0" max="999999"><button class="btn" id="shieldSet">${text('ui.set')}</button></div>
@@ -127,7 +125,7 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
  <button class="preview" id="fxPreview" data-help="fx"></button>
  <div class="row">${text('ui.stacks')}<input id="layers" type="number" min="0" max="999"><button class="btn" id="less">−</button><button class="btn" id="more">＋</button><button class="btn" id="layerSet">${text('ui.set')}</button><button class="btn" id="clearFx">${text('ui.clear')}</button></div>
  <div id="fxMsg" role="status"></div>
-</div><div class="pane" data-p="library" data-solo="1">
+</div><div class="pane" data-p="library">
  <div class="sep">${text('ui.deck_hand')}</div>
  <input type="text" id="ownedQuery" placeholder="${text('ui.find_a_card')}">
  <div class="grid2"><button class="btn" id="b-up-all">${text('ui.upgrade_all')}</button><button class="btn" id="b-down-all">${text('ui.downgrade_all')}</button></div>
@@ -170,13 +168,13 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
         </div>
         <div role="status" id="saveMsg"></div>
       </section>
-        <div id="saveEdit" data-solo="1" hidden><select id="saveKey" aria-label="${text('ui.local_saves')}"></select><div id="saveFields"></div><div class="grid2"><button class="btn" id="saveBackup">${text('ui.export_selected')}</button><button class="btn" id="saveApply">${text('ui.apply_reload')}</button></div><div role="status" id="saveNote"></div></div>
+        <div id="saveEdit" hidden><select id="saveKey" aria-label="${text('ui.local_saves')}"></select><div id="saveFields"></div><div class="grid2"><button class="btn" id="saveBackup">${text('ui.export_selected')}</button><button class="btn" id="saveApply">${text('ui.apply_reload')}</button></div><div role="status" id="saveNote"></div></div>
         <div class="sep">${text('ui.display_speed')}</div>
-        <div class="sline" data-solo="1">
+        <div class="sline">
           <div class="swrap"><input type="range" id="s-spd" min="1" max="5" step="0.25"><span class="sval" id="v-spd">1.00x</span></div>
           <span>${text('ui.game_speed')}</span>
         </div>
-        <label class="chk" data-solo="1"><input type="checkbox" data-c="noDarkness"><span>${text('ui.full_brightness_in_the_dark')}</span></label>
+        <label class="chk"><input type="checkbox" data-c="noDarkness"><span>${text('ui.full_brightness_in_the_dark')}</span></label>
         <div class="grid2">
           <label class="chk"><input type="checkbox" data-c="noVisualFx"><span>${text('ui.disable_visual_effects')}</span></label>
           <label class="chk"><input type="checkbox" data-c="watermark"><span>${text('ui.show_status_bar')}</span></label>
@@ -184,13 +182,13 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
         <button class="btn" id="resetStatus">${text('ui.reset_status_position')}</button>
 
         <div class="sep">${text('ui.progress')}</div>
-        <div class="grid2" data-solo="1">
+        <div class="grid2">
           <button class="btn" id="b-codex">${text('ui.unlock_codex')}</button>
           <button class="btn" id="b-ach">${text('ui.unlock_achievements')}</button>
         </div>
-        <button class="btn" id="b-endless" data-solo="1">${text('ui.unlock_all_modes')}</button>
+        <button class="btn" id="b-endless">${text('ui.unlock_all_modes')}</button>
 
-        <div class="grid2" data-solo="1">
+        <div class="grid2">
           <button class="btn warn" id="b-reset-run">${text('ui.erase_all_runs')}</button>
           <button class="btn warn" id="b-reset-meta">${text('ui.erase_permanent_progress')}</button>
         </div>

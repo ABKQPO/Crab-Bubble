@@ -373,6 +373,11 @@ console.log('\n=== 3. Functional Bridge Hooks & Auto-Resume Verification ===');
   boundApi.unlockEndless();
   assert.ok(META.wins >= 1 && META.loop && META.ch2?.wins >= 1 && META.ch3?.wins >= 1 && META.ch4?.wins >= 1 && META.ops?.wins >= 1 && META.dark?.harness, 'unlockEndless unlocks Ch2, Ch3, Ch4, Ops, Endless, Hard, Dark & NG+');
   // Test Chapter 3 Alameda live battle instantWin
+  // Special battles can expose their own finish method without the regular win method.
+  battle.win = undefined;
+  const enemyHp = battle.enemies[0].hp;
+  assert.equal(boundApi.instantWin(), false, 'missing win does not change the current battle');
+  assert.equal(battle.enemies[0].hp, enemyHp);
   let liveWon = 0;
   battle.live = { win() { liveWon++; battle.over = 'win'; } };
   assert.equal(boundApi.instantWin(), true, 'instantWin handles Chapter 3 Alameda live battle');
@@ -387,6 +392,7 @@ console.log('\n=== 3. Functional Bridge Hooks & Auto-Resume Verification ===');
   assert.equal(battle.waves.length, 0, 'evacuation waves cleared');
   assert.equal(battle.rescuedCalls, 1, 'evacuation rescue() triggered cleanly');
   assert.equal(battle.over, 'win', 'evacuation marked win');
+  delete battle.win;
   // Test Chapter 2 ultraman bankruptcy instantWin
   battle.over = null;
   battle.rule = {};
@@ -641,6 +647,6 @@ console.log('\n=== 3. Functional Bridge Hooks & Auto-Resume Verification ===');
     assert.deepEqual(v17Meta.achieved, ['react', 'ch2', 'ch3', 'ops', 'ch4'], 'V17 unlockAchievements populates all ACH_ALL entries');
   }
 
-  console.log('  [PASS] all 140 functional bridge, Dark Mode lighting, Ch3/Ops/Ch4/V16/V17 & auto-resume assertions passed!');
+  console.log('  [PASS] functional bridge, Dark Mode lighting, Ch3/Ops/Ch4/V16/V17 & auto-resume assertions passed!');
 }
 }

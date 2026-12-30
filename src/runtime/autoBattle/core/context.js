@@ -45,7 +45,7 @@ export function analyzeTurnContext(H, S, helpers, b, alive, autoPlaysThisTurn) {
   const hasThornsFoeEarly = alive.some(e => (e.st?.thorns || 0) > 0);
 
   let mateCoverSurplus = 0;
-  if ((b.far || Array.isArray(b.seats)) && Array.isArray(b.seats) && rawNeedBlock > 0 && !b.player?.st?.cover && !b.player?.st?.coverall) {
+  if (Array.isArray(b.seats) && rawNeedBlock > 0 && !b.player?.st?.cover && !b.player?.st?.coverall) {
     const meIdx = b.meSeat ?? 0;
     let totalCoverSpare = 0;
     let otherNonCoverUnblocked = 0;

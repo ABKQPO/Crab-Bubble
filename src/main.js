@@ -41,7 +41,7 @@ import { mountOverlay } from './ui/overlay.js';
     },
     _bind(api) {
       rtApi = api;
-      api.applySpeed(cfg.speedMult);
+      api.syncDarkMode();
       ui?.sync(true);
     },
     toggleUI(force) {

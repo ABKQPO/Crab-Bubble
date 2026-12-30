@@ -5,8 +5,8 @@ import { adaptBattle, isGiftableBlockCard } from '../src/runtime/autoBattle/remo
 import { scanActiveChoices } from '../src/ui/advisorHud.js';
 
 export async function run() {
-// 7. Online Co-op Safe Mode & Server-Authoritative RemoteBattle AI Verification
-console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
+// 7. Battle controls and server-authoritative RemoteBattle AI verification
+console.log('\n=== 7. Battle controls and RemoteBattle AI ===');
 {
   const coopCards = {
     println: { id: 'println', type: 'attack', target: 'enemy', cost: 1, rarity: 'common', school: 'neutral', kw: [], n: { dmg: 6 }, up: { dmg: 9 } },
@@ -79,7 +79,6 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   const coopSpeeds = [1, 1.8];
   const coopMeta = { seen: [], achieved: [], wins: 0 };
   const coopModals = [];
-  const onlineState = { in: true, room: { code: 'ABCD' }, me: 0, link: 'on' };
   const sentNet = [];
 
   // Mock server-authoritative RemoteBattle (`Ux`: `far: true`, NO `alive`/`canPlay`/`cost`/`nums`/`outgoing` methods!)
@@ -177,7 +176,7 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
       ACH_MAP: { react: ['r'] },
       STATE: coopState,
       MODALS: coopModals,
-      ONLINE_STATE: onlineState,
+      get ONLINE_STATE() { throw Error('unexpected room lookup'); },
       META: coopMeta,
       ENGINE: coopEngine,
       SPEEDS: coopSpeeds,
@@ -188,29 +187,45 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
     { doc: coopDoc, storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} }, loc: { reload: () => {} } }
   );
 
-  // 7a. Fair-play enforcement: state reports `isOnline: true`, reads live HP/energy from `b.base`, blocks ALL cheats, keeps `noVisualFx`!
-  const stOnline = coopApi.getState();
-  assert.equal(stOnline.isOnline, true, 'detects online co-op mode');
-  assert.equal(stOnline.hp, 62, 'reads live HP from RemoteBattle b.base');
-  assert.equal(stOnline.energy, 3, 'reads live energy from RemoteBattle b.base');
-  assert.equal(coopSpeeds[0], 1, 'enforces 1.00x game speed in co-op even when cfg.speedMult is 4');
+  // 7a. Use the same preferences in every room. Snapshot-only battles lack local mutation methods.
+  const snapshot = coopApi.getState();
+  assert.equal(snapshot.hp, 62, 'reads live HP from the battle snapshot');
+  assert.equal(snapshot.energy, 3, 'reads live energy from the battle snapshot');
+  assert.equal('isOnline' in snapshot || 'isOnline' in coopApi, false);
+  assert.equal(coopSpeeds[0], 4);
   coopApi.applySpeed(5);
-  assert.equal(coopSpeeds[0], 1, 'applySpeed(5) stays locked at 1.00x in co-op');
+  assert.deepEqual(coopSpeeds, [5, 9]);
 
   const protoTest = new CoopBattleProto();
-  assert.equal(protoTest.outgoing(10), 10, 'bypasses oneShot & dmgMult in co-op');
+  assert.equal(protoTest.outgoing(10), 99990);
   protoTest.wound(5);
-  assert.equal(protoTest.wounded, 5, 'bypasses godMode wound block in co-op');
-  assert.equal(protoTest.cost({ cost: 2 }), 2, 'bypasses infEnergy 0-cost in co-op');
-  assert.equal(coopState.world.foesMove(), 'moved', 'bypasses freezeFoes in co-op');
-  assert.equal(coopApi.instantWin(), false, 'blocks instantWin in co-op');
-  assert.equal(coopApi.addBlock(999), false, 'blocks addBlock in co-op');
-  assert.equal(coopApi.addCardToHand('println'), false, 'blocks addCardToHand in co-op');
-  coopApi.setGold(99999);
-  assert.equal(coopState.run.gold, 40, 'blocks setGold in co-op');
-  assert.equal(coopApi.unlockCodex(), 0, 'blocks unlockCodex in co-op');
+  assert.equal(protoTest.wounded, undefined);
+  assert.equal(protoTest.cost({ cost: 2 }), 0);
+  assert.equal(coopState.world.foesMove(), null);
+  assert.equal(coopApi.instantWin(), false, 'no local win method');
+  assert.equal(coopApi.addBlock(), false, 'no block method');
+  assert.equal(coopApi.drawCards(), false, 'no draw method');
+  assert.equal(coopApi.refillEnergy(), false, 'no writable energy field');
+  assert.equal(coopApi.clearPopupsAndDebuffs(), false, 'no local player object');
+  assert.equal(coopApi.addCardToHand('println'), false, 'no mutable hand');
+  assert.deepEqual(coopApi.extended.scene(), {});
+  assert.equal(coopApi.extended.deckRows().length, 1);
+  coopApi.setGold(99);
+  assert.equal(coopState.run.gold, 99);
+  coopApi.setGold(40);
+  assert.equal(coopApi.unlockCodex(), 1);
   coopEngine.shake(1);
-  assert.equal(coopEngine.shakes, 0, 'preserves local noVisualFx accessibility in co-op');
+  assert.equal(coopEngine.shakes, 0);
+  assert.deepEqual(sentNet, [], 'panel operations do not issue game commands');
+
+  // Exercise normal turn scoring with default combat options.
+  Object.assign(coopH.cfg, {
+    godMode: false, oneShot: false, infEnergy: false, dmgMult: 1, noPopups: false,
+    noJunk: false, freezeFoes: false, infLight: false, noDarkness: false,
+  });
+  assert.equal(protoTest.outgoing(10), 10);
+  assert.equal(protoTest.cost({ cost: 2 }), 2);
+  assert.equal(coopState.world.foesMove(), 'moved');
 
   // 7b. RemoteBattle Auto Battle + Play Advisor: revives fallen ally (`p_restore`), respects in-flight ack throttle!
   let ch = coopApi.getBattleHint();
@@ -251,7 +266,7 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   assert.equal(ch.cardId, 'p_patch', 'heals wounded teammate with p_patch even when own HP is full');
   assert.equal(ch.reason, 'HEAL ALLY', 'labels p_patch as HEAL ALLY');
 
-  // 7d. Co-op godMode bypass in AI: even with `cfg.godMode = true`, AI MUST block lethal incoming damage in co-op!
+  // 7d. With God Mode off, prioritize blocking lethal damage.
   remoteB.base = {
     ...remoteB.base,
     energy: 1,
@@ -263,7 +278,7 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
     ],
   };
   ch = coopApi.getBattleHint();
-  assert.equal(ch.cardId, 't_cover', 'blocks incoming lethal dmg in co-op even when solo cfg.godMode is true');
+  assert.equal(ch.cardId, 't_cover', 'blocks lethal damage when God Mode is off');
 
   // 7e. Tank sequencing: `t_zero` BEFORE `t_rock`, `t_rock` BEFORE `t_slam`!
   remoteB.base = {
@@ -1131,6 +1146,9 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   remoteBv._cbWaveLast = false;
 
   // 4) 3-4p `U9` subclass `show()` hook intercepts teammate `crack` (`wrapper.naked` 1.5x) & `hit` (`svelte.slim=false`) even when subclass skips `super.show`!
+  class InheritedView extends CoopBattleViewProto {}
+  Object.assign(new InheritedView(), { b: remoteB }).render();
+  assert.equal(Object.hasOwn(InheritedView.prototype, 'show'), false, 'inherited show is already hooked');
   const subBv = Object.assign(new CoopSubBattleView(), remoteBv);
   subBv.me = 0;
   subBv.b = remoteB;
@@ -2109,14 +2127,13 @@ console.log('\n=== 7. Online Co-op Safe Mode & RemoteBattle AI ===');
   delete remoteB.answer;
   delete remoteB.buyOut;
 
-  // Leaving co-op restores solo mode cleanly
-  onlineState.room = null;
+  // A different run takes the same settings immediately.
   coopState.run = { hp: 62, maxHp: 62, gold: 40, deck: [], relics: [] };
   coopState.bv = null;
-  assert.equal(coopApi.getState().isOnline, false, 'returns to solo mode after leaving co-op room');
+  assert.equal(coopApi.getState().inBattle, false);
   coopApi.applySpeed(3);
-  assert.equal(coopSpeeds[0], 3, 'restores custom game speed after leaving co-op');
+  assert.equal(coopSpeeds[0], 3);
 
-  console.log('  [PASS] all 285 Online Co-op Safe Mode & RemoteBattle AI assertions passed!');
+  console.log('  [PASS] Battle controls, remote snapshots, teammate choices and pending action handling');
 }
 }

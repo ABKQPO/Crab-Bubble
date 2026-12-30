@@ -6,7 +6,7 @@ export function onTitleScreen(doc = document) {
   return !!title?.matches('#home.layer.front, #ide.layer') && !doc.getElementById('battle') && !doc.getElementById('map');
 }
 
-export function mountSaves({ root, el, hack, enabled, api }) {
+export function mountSaves({ root, el, hack, api }) {
   const localRun = r =>
     r &&
     [1, 2, 3, 4].includes(r.ch) &&
@@ -16,7 +16,6 @@ export function mountSaves({ root, el, hack, enabled, api }) {
     Number.isFinite(r.maxHp);
 
   function runSlot(r) {
-    if (r.net) return null;
     if (r.side) return r.side === 'rush' ? 'crab-rush' : null;
     if (r.loop) return 'crab-loop';
     if (r.hard) return 'crab-hard';
@@ -36,7 +35,7 @@ export function mountSaves({ root, el, hack, enabled, api }) {
   const read = k => localStorage.getItem(k);
   const dateText = at => (Number.isFinite(at) ? new Date(at).toLocaleString(panelLocale().replace('_', '-'), { hour12: false }) : msg('save.time_not_recorded'));
   const stamp = () => new Date().toISOString().replace(/[:.]/g, '-');
-  const onTitle = (available = enabled()) => available && root.isConnected && onTitleScreen();
+  const onTitle = () => root.isConnected && onTitleScreen();
   const snapshot = keys => Object.fromEntries(Array.from(keys, k => [k, read(k)]));
   const present = () => [...slots].filter(k => read(k) !== null);
   let review = null,
@@ -308,7 +307,7 @@ export function mountSaves({ root, el, hack, enabled, api }) {
     if (button.disabled !== disabled) button.disabled = disabled;
   }
   function syncSaves(force = false) {
-    const available = enabled(), here = onTitle(available);
+    const here = onTitle();
     const canImport = here && !saving;
     disable('openSave', !canImport);
     disable('importSave', !canImport || !review?.some(r => r.box.checked && !r.box.disabled));
@@ -319,13 +318,9 @@ export function mountSaves({ root, el, hack, enabled, api }) {
       const keys = present(), count = keys.length;
       visibleSlots = here ? new Set(keys) : null;
       disable('exportAll', saving || !count);
-      const text = !available
-        ? msg('save.context.coop')
-        : !here
-          ? msg('save.context.in_game')
-          : count
-            ? plural('save.count', count)
-            : msg('save.context.empty');
+      const text = !here
+        ? msg('save.context.in_game')
+        : count ? plural('save.count', count) : msg('save.context.empty');
       if (el('saveContext').textContent !== text) el('saveContext').textContent = text;
       if (hasBackup === undefined || force) hasBackup = getCopies().some(beforeImport);
       if (el('priorCopy').hidden !== !hasBackup) el('priorCopy').hidden = !hasBackup;

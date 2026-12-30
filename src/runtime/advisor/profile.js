@@ -1,7 +1,6 @@
 // Analyzes current run deck, relics, player state, mode, and remaining map foes/bosses for Pick Advisor.
 
 import { isJunkCard, normCardId, ZOMBIE_BASE, stripsBlock, isSureOrAoe } from '../cards/meta.js';
-import { isOnlineMode, isCheatEnabled } from '../online.js';
 
 const MULTI_HIT_FOES = new Set([
   'react', 'cplusplus', 'indie', 'viberust', 'agent', 'painter', 'archlinux',
@@ -47,7 +46,7 @@ const START_SHELL_FOES = new Set(['wall', 'webview', 'viper', 'wrapper', 'indie'
 const CH4_BLOCK_OR_SHELL_FOES = new Set(['gradle', 'wall', 'webview', 'viper', 'leader', 'bundle', 'notch', 'taxman', 'conductor', 'reviewer', 'ceo']);
 
 export function analyzeRunProfile(H, S) {
-  const { CARDS, STATE, ONLINE_STATE } = S;
+  const { CARDS, STATE } = S;
   const run = STATE?.run;
   const world = STATE?.world;
   const deck = run?.deck || [];
@@ -233,9 +232,9 @@ export function analyzeRunProfile(H, S) {
   const isDark = !!(run?.dark && !run.dark.slay);
   const isDarkSlay = !!run?.dark?.slay;
   const isOps = Boolean(run?.ops);
-  const roomMode = ONLINE_STATE?.in ? (ONLINE_STATE.room?.mode || '') : '';
-  const isRush = run?.side === 'rush' || roomMode === 'rush';
-  const isSideAlameda = run?.side === 'alameda' || roomMode === 'alameda';
+  const battle = STATE?.bv?.b;
+  const isRush = run?.side === 'rush' || !!battle?.rule?.rush;
+  const isSideAlameda = run?.side === 'alameda' || !!battle?.rule?.live;
   const isRealtimeMode = isRush || isSideAlameda;
   const hasAutoLever = idCounts.has('lv_100x') || idCounts.has('lv_perp');
   const hasSelfFake = idCounts.has('fc_bait') || idCounts.has('prod_fc_bait');
@@ -480,11 +479,11 @@ export function analyzeRunProfile(H, S) {
     loopRule,
     hasTab,
     hasDeepSeek,
-    isCoop: isOnlineMode(S),
+    hasTeam: !!(run?.cls || battle?.base?.seats?.length > 1 || battle?.seats?.length > 1),
     playerClass: run?.cls || '',
-    infLight: isCheatEnabled(H, S, 'infLight'),
-    noJunk: isCheatEnabled(H, S, 'noJunk'),
-    godMode: isCheatEnabled(H, S, 'godMode'),
+    infLight: !!H.cfg.infLight,
+    noJunk: !!H.cfg.noJunk,
+    godMode: !!H.cfg.godMode,
     // Deck counts
     attacks,
     blocks,

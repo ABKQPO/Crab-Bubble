@@ -178,7 +178,7 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
       break;
     case 'badge':
       if (profile.hasZombies) add(22, 'T1 Anti-Revive');
-      else if (profile.isCoop) add(18, 'Team 1.5x Vuln');
+      else if (profile.hasTeam) add(18, 'Team 1.5x Vuln');
       else if (profile.idCounts.has('op_pop')) add(16, 'Pop Vuln Synergy');
       else if (profile.attacks >= 5) add(10, 'T1 1.5x Burst');
       else add(3, 'T1 1.5x Vuln');
@@ -271,7 +271,7 @@ export function scoreRelicPick(relicId, profile, S, opts = {}) {
       break;
     case 'jailbook':
       if (profile.inject >= 2 || profile.idCounts.has('inj_jail')) add(20, 'Confuse Synergy');
-      else if (profile.isCoop) add(16, 'Team Confuse');
+      else if (profile.hasTeam) add(16, 'Team Confuse');
       else add(10, 'T1 Confuse');
       break;
     case 'duck':

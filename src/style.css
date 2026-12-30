@@ -48,9 +48,6 @@
 .win.collapsed .tri{transform:rotate(-90deg)}
 .tt{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 
-.coop-bar{display:none;margin-bottom:var(--gap);padding:3px 6px;background:rgba(41,74,122,.45);border:1px solid rgba(66,150,250,.65);color:#a6d4ff;font-size:var(--stfs);text-align:center}
-.win.online .coop-bar{display:block}
-.win.online [data-solo]{opacity:.38;pointer-events:none}
 
 .pane{display:none;flex-direction:column;gap:var(--gap)}
 .pane.active{display:flex}
@@ -146,8 +143,7 @@ label.chk input:checked::after{border-color:white}
 .swrap{border-radius:20px;overflow:hidden}
 .swrap input::-webkit-slider-thumb,.swrap input:active::-webkit-slider-thumb{background:var(--sun);width:19px;border-radius:20px}
 .sval{color:var(--ink);text-shadow:none}
-.coop-bar,.preview,.options,#owned{border-radius:12px;background:var(--ice);color:var(--ink);border:0}
-.coop-bar{background:var(--sun)}
+.preview,.options,#owned{border-radius:12px;background:var(--ice);color:var(--ink);border:0}
 .options,#owned{max-height:131px;overflow-y:auto;scrollbar-width:thin;padding:4px;overscroll-behavior:contain}
 .options button,.ownedRow button:first-child{width:100%;display:block;background:transparent;text-align:left;border-radius:9px;font-size:16px;padding:5px 8px;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
 .options button:hover,.ownedRow:hover{background:white}
