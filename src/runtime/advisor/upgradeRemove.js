@@ -134,6 +134,12 @@ export function scoreCardUpgrade(cardInput, profile, S, opts = {}) {
   const effDmgGain = (dmg1 - dmg0) * (isAoe ? 1.55 : 1);
   if (timesGain > 0) add(timesGain * 20, `+${timesGain} Hit`);
   if (effDmgGain > 0) {
+    if (profile.isOpsTeam) {
+      if (id === 'op_order') add(20, 'KILL +RESET');
+      if (id === 'op_rush') add(21, 'KILL +DRAW');
+      if (id === 'op_chain') add(14, 'Hit Scaling');
+      if (id === 'op_share' || id === 'op_fan') add(19, 'AoE Clear');
+    }
     const perHitDelta = Math.round((n1.dmg || 0) - (n0.dmg || 0));
     const dmgLabel =
       def.cost === 'X' && perHitDelta > 0

@@ -1034,6 +1034,21 @@ console.log('\n=== 6. AGI (Pick, Upgrade, Remove & Copy Recommendations) ===');
   assert.equal(r.best.id, 'op_nda', 'recommends shredding op_nda junk #1');
   assert.ok(r.results[1].reasons.includes('Basic Starter'), 'recognizes op_stab as Basic Starter removal target');
 
+  {
+    const world = advState.world;
+    const solo = advApi.evaluatePicks('card', ['op_rush']).best.score;
+    advState.world = { note() {}, s: { foes: [], who: [{ x: 1 }, { x: 2 }, { x: 3 }] } };
+    const team = advApi.evaluatePicks('card', ['op_rush']).best;
+    assert.ok(team.score > solo && team.reasons.includes('KILL +DRAW'), 'three-seat escape rewards conditional draw');
+    assert.ok(advApi.evaluatePicks('upgrade', ['op_rush']).best.reasons.includes('KILL +DRAW'));
+    advState.run.deck.push({ id: 'op_rush' }, { id: 'op_rush' });
+    assert.ok(advApi.evaluatePicks('card', ['op_rush']).best.score < team.score, 'stops boosting Rush after two copies');
+    advState.run.deck.splice(-2);
+    advState.world.s.who[1].x = -9;
+    assert.equal(advApi.evaluatePicks('card', ['op_rush']).best.score, solo, 'departed seat does not count as a third player');
+    advState.world = world;
+  }
+
   const mkOpsChoiceModal = labels => ({
     hidden: false,
     style: {},

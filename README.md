@@ -43,6 +43,8 @@ The panel uses the same settings across runs. Actions depend on the controls and
 
 Auto Battle and the advisors use your seat's hand, class and current stats. Targeted support cards carry the teammate selection with the play. During a reconnect, automation waits for the battle view and the assigned seat to agree.
 
+In Chapter 3's Hitman escape, teammates can play manually. Auto Battle checks the latest turret HP and countdown before each play, saves finishing blows for cards with kill rewards, and keeps burst damage for the final barrage. In parties of three or more, the pick and upgrade advisors favor repeatable draw and area damage for these waves.
+
 The Deck tab can open your draw, discard and exhaust piles through the game's own controls. The Effects tab shows each teammate's HP, block and status stacks. The Chapter 4 release button spends one Compute to remove a cage or fold. Closing Omega pop-ups does not spend Compute.
 
 When the room supplies read-only snapshots, the panel dims controls that require a writable game engine, including direct stat, deck, relic and damage changes. Your settings are restored when you return to a local run. Save tools manage browser saves only.

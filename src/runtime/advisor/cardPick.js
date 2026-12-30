@@ -401,6 +401,13 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
     if ((id === 'op_reap' || id === 'op_order' || id === 'op_rush' || id === 'op_last') && (profile.isOps || profile.hasSwarmOrBossAdds)) {
       add(8, 'On-Kill Value');
     }
+    // Team escape waves scale up in size. Rush and Order trigger on guns
+    // and reinforcements, whereas Reap only pays out on regular enemies.
+    if (profile.isOpsTeam) {
+      if (id === 'op_rush' && owned < 2) add(owned ? 26 : 38, 'KILL +DRAW');
+      if (id === 'op_order') add(owned ? -14 : 14, owned ? 'Once/Turn Only' : 'KILL +RESET');
+      if (id === 'op_pain' && !owned && profile.opsSelfDmg >= 2) add(17, 'Scaling Power');
+    }
     if (id === 'op_twin' && profile.attacks >= 4) add(10, '2x Attack');
     if (id === 'op_focus' && profile.attacks >= 4) add(10, '2x Turn Dmg');
   }
@@ -656,7 +663,9 @@ export function scoreCardPick(cardInput, profile, S, opts = {}) {
   }
   if (profile.hasViberust && normId === 'inj_err') add(20, 'Vibe Counter');
   if (profile.hasAgent && (id === 'inj_system' || (stats.confuse || 0) > 0 || (stats.conf || 0) > 0)) add(14, 'Agent Counter');
-  if (profile.hasSwarmOrBossAdds && isAoe && profile.aoes < 2) {
+  if (profile.isOpsTeam && (id === 'op_fan' || id === 'op_share') && profile.aoes < 2) {
+    add(profile.aoes === 0 ? 23 : 16, 'AoE Clear');
+  } else if (profile.hasSwarmOrBossAdds && isAoe && profile.aoes < 2) {
     addAtkCounter(Math.round(12 * aoeScale), 'AoE Clear');
   }
   if (profile.hasMultiHitFoes && ((stats.weak || 0) > 0 || (stats.down || 0) > 0)) add(10, 'Cuts Multi-Hit');

@@ -251,6 +251,9 @@ export function analyzeRunProfile(H, S) {
   const seat = snapshot?.me ?? STATE?.bv?.me;
   const playerClass = snapshot?.seats?.[seat]?.cls || run?.cls || STATE?.bv?.classes?.[seat] || '';
   const localRules = !hasRunFeed(STATE);
+  // Reward and rest screens may already have unmounted the battle view.
+  const isOpsTeam = isOps && !localRules && run.flags?.out !== 2 &&
+    (snapshot?.seats?.filter(s => s && !s.out).length ?? world?.s?.who?.filter(p => p && p.x !== -9).length ?? 0) >= 3;
   const hp = snapshot?.player?.hp ?? run?.hp ?? 75;
   const maxHp = Math.max(1, snapshot?.player?.maxHp ?? run?.maxHp ?? 75);
   const hpPct = hp / maxHp;
@@ -469,6 +472,7 @@ export function analyzeRunProfile(H, S) {
     isCh3,
     isCh4,
     isOps,
+    isOpsTeam,
     isRush,
     isSideAlameda,
     isRealtimeMode,
