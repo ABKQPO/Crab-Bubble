@@ -2,6 +2,7 @@
 // into the read-only BattleEngine interface consumed by Auto Battle and Play Advisor.
 
 import { HARD_BUG_BOOST } from '../cards/meta.js';
+import { isCoopOpsDash } from './planners/opsDash.js';
 
 const NO_GIFT_BLOCK_CARDS = new Set(['t_cover', 't_keep', 't_check']);
 export const V7_MATE_TO_CARDS = new Set(['p_ward', 'p_power', 'p_undo', 'p_canary']);
@@ -36,13 +37,25 @@ export function waitingForAction(pending, bv) {
   const { b } = bv;
   if (pending.battle !== b || pending.me !== bv.me || Date.now() - pending.sentAt >= 1800) return false;
   const snap = b.base;
-  if ((snap?.turn ?? b.turn ?? 0) !== pending.turn) return false;
   const { action, base } = pending;
+  const beatChanged = (snap?.turn ?? b.turn ?? 0) !== pending.turn;
+  const dashPlay = action.type === 'play' && isCoopOpsDash(b, bv);
+  if (beatChanged && !dashPlay) return false;
   if (action.type === 'end') return !bv.ended;
   if (action.type === 'unend') return bv.ended;
   if (!snap || !base || snap === base) return true;
   switch (action.type) {
-    case 'play': return snap.hand?.some(c => c.uid === action.uid) && pending.plays === bv._cbPlaysTurn;
+    case 'play': {
+      // In a dash a turret can lift or a teammate can finish it before the
+      // command arrives. In that case there may never be a "played" event.
+      if (dashPlay && (beatChanged || (action.targetIdx >= 0 &&
+          !snap.enemies?.some(e => e.i === action.targetIdx && e.alive)))) {
+        // A beat resets the play counter, and the host may retarget a
+        // projectile in flight. Allow one short acknowledgement window.
+        return Date.now() - pending.sentAt < 300 && snap.hand?.some(c => c.uid === action.uid);
+      }
+      return snap.hand?.some(c => c.uid === action.uid) && pending.plays === bv._cbPlaysTurn;
+    }
     case 'popup': return snap.popups === base.popups;
     case 'stuff': return snap.hand?.some(c => c.uid === action.uid);
     case 'untrash': return snap.trash?.some(c => c.uid === action.uid);

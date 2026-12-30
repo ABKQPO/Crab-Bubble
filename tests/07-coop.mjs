@@ -299,6 +299,93 @@ console.log('\n=== 7. Battle controls and RemoteBattle AI ===');
     sentNet.length = 0;
   }
 
+  // Only the middle seat runs Bubble. Neither teammate needs a known hand
+  // or a queued action for the escape planner to make a decision.
+  {
+    const run = { ch: 3, ops: {}, relics: [] };
+    const b = { ...remoteB, rule: { dash: true, run: { size: { 3: [4, 6, 6] } } }, mirror: { t: 2, left: 100 } };
+    const bv = coopState.bv = { ...remoteBv, me: 1, classes: ['tank', 'priest', 'ferris'], run, b, live: { on: true } };
+    const player = { hp: 40, maxHp: 75, block: 0, st: {} };
+    const seats = [0, 1, 2].map(() => ({ ...player, down: false, ended: false, out: false }));
+    const define = (id, type, target, cost, n) => {
+      coopCards[id] = { id, type, target, cost, n, kw: [], ops: true };
+    };
+    define('op_mark', 'skill', 'enemy', 0, { vuln: 1 });
+    define('op_stab', 'attack', 'enemy', 1, { dmg: 7 });
+    define('op_cut', 'attack', 'enemy', 1, { hp: 2, dmg: 12 });
+    define('op_rush', 'attack', 'enemy', 1, { dmg: 10, draw: 2 });
+    define('op_order', 'attack', 'enemy', 3, { dmg: 28 });
+    define('op_chain', 'attack', 'enemy', 1, { dmg: 5 });
+    define('op_fan', 'attack', 'all', 1, { dmg: 7 });
+    define('op_ghost', 'skill', 'self', 1, {});
+    define('op_duck', 'skill', 'self', 1, { block: 6 });
+    const foe = (id, hp, dmg, cd, hang) => ({
+      id, hp, maxHp: hp, block: 0, st: {}, alive: true, def: { hang }, cd, intent: { kind: 'attack', dmg, times: 1 },
+    });
+    const set = (foes, ...ids) => {
+      const hand = ids.map((id, i) => ({ id, cost: coopCards[id].cost, uid: i + 221, playable: true }));
+      b.enemies = foes.map((e, i) => ({ ...e, i }));
+      const enemies = b.enemies.map(({ def, cd, ...e }) => e);
+      b.base = { me: 1, player, seats, enemies, turn: 1, energy: 3, maxEnergy: 3, hand };
+    };
+    const hint = () => coopApi.getBattleHint();
+    set([foe('guard', 17, 8, 4)], 'op_rush', 'op_stab');
+    assert.equal(hint().cardId, 'op_stab', 'sets up a solo Rush kill with the remaining energy');
+    b.base.enemies[0].hp = 10;
+    assert.equal(hint().cardId, 'op_rush', 'takes the draw on kill after a manual teammate hits');
+    set([foe('guard', 29, 8, 4)], 'op_mark', 'op_order');
+    assert.equal(hint().cardId, 'op_mark', 'sets up the free return instead of wasting Order');
+    b.base.enemies[0].st = { vuln: 1 };
+    assert.equal(hint().cardId, 'op_order');
+    b.rule.run = { hand: 5, song: { order: ['tail'], beats: 32, beat: 0.35 },
+      last: { phrase: 16, hold: 1, keys: { tail: [[19, 0, 1, 1], [20, 0, 1, 1], [21, 0, 1, 1]] } } };
+    const screen = { ...foe('purge', 1197, 0, 1), def: { screen: true }, alive: false };
+    const pulse = foe('gun_pulse', 30, 3, 1.2, 'pulse');
+    set([screen, foe('guard_x', 60, 5, 8), pulse], 'op_mark', 'op_stab');
+    assert.equal(hint().targetIdx, 2, 'marks the active turret ahead of reinforcements');
+    assert.equal(hint().cardId, 'op_mark');
+    b.base.enemies[2].st = { vuln: 1 };
+    assert.equal(hint().cardId, 'op_stab', 'uses a teammate mark without stacking another one');
+    assert.equal(hint().targetIdx, 2);
+    set([screen, { ...pulse, hp: 7 }], 'op_cut', 'op_stab');
+    assert.equal(hint().cardId, 'op_stab', 'prefers a clean break to unnecessary self-damage');
+    assert.equal(coopApi.stepAutoBattle(), true);
+    assert.deepEqual(sentNet.at(-1), { type: 'play', uid: 222, at: 1, pick: undefined, to: undefined });
+    assert.equal(coopApi.stepAutoBattle(), false, 'same shot is not sent twice');
+    const pending = { battle: b, me: 1, turn: 1, base: b.base, sentAt: Date.now(), action: hint() };
+    b.base = { ...b.base, turn: 2 };
+    assert.equal(waitingForAction(pending, bv), true, 'beat boundary is not an acknowledgement');
+    b.base = { ...b.base, turn: 1, enemies: [screen] };
+    assert.equal(waitingForAction({ ...pending, sentAt: Date.now() - 400 }, bv), false, 'lifted turret releases a stale play');
+    set([screen, { ...pulse, cd: 0.18 }], 'op_cut', 'op_ghost');
+    player.hp = 3;
+    assert.equal(hint().cardId, 'op_ghost', 'dodges a small lethal pulse even with two healthy allies');
+    b.base.hand.pop();
+    assert.equal(hint(), null, 'does not bleed when the next pulse would kill the player');
+    player.hp = 40;
+    set([screen], 'op_stab', 'op_duck');
+    assert.equal(hint().cardId, 'op_duck', 'prepares defense while the screen is untargetable');
+    b.mirror.left = 4.9;
+    const lanes = [foe('gun_saw', 29, 1, 0.1, 'key'), foe('gun_mini', 29, 2, 0.4, 'key')];
+    set([screen, ...lanes], 'op_stab');
+    assert.equal(hint().targetIdx, 2, 'uses the lane with remaining shots before the next reset');
+    set([screen, ...lanes, foe('gun_fire', 29, 1, 0.8, 'key')], 'op_stab', 'op_fan');
+    assert.equal(hint().cardId, 'op_fan');
+    assert.equal(hint().targetIdx, -1, 'splash damage has no single target');
+    const quad = foe('gun_quad', 144, 8, 4, 'quad');
+    b.mirror.left = 7;
+    set([screen, ...lanes], 'op_mark', 'op_chain');
+    assert.equal(hint(), null, 'reserves Mark and Chain for the last refill');
+    b.mirror.left = 4.9;
+    set([screen, ...lanes, quad], 'op_mark', 'op_stab');
+    assert.equal(hint().targetIdx, 3);
+    assert.equal(hint().cardId, 'op_mark', 'sets up the final barrage without assuming any ally damage');
+    bv.live.walking = true;
+    assert.equal(hint(), null);
+    coopState.bv = remoteBv;
+    sentNet.length = 0;
+  }
+
   // Exercise normal turn scoring with default combat options.
   Object.assign(coopH.cfg, {
     godMode: false, oneShot: false, infEnergy: false, dmgMult: 1, noPopups: false,

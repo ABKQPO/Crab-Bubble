@@ -9,6 +9,7 @@ import { analyzeTurnContext } from './core/context.js';
 import { evaluateCard } from './core/evaluate.js';
 import { selectBestCandidate } from './core/ordering.js';
 import { PLANNERS } from './modes/index.js';
+import { isCoopOpsDash, planOpsDash } from './planners/opsDash.js';
 import { ch1HardMode } from './modes/ch1Hard.js';
 import { evalTabCardValue, checkCh2TabLethal, decideCh2TabAction } from './modes/ch2.js';
 import { decideCh3LeverAction } from './modes/ch3.js';
@@ -110,6 +111,8 @@ export function createAutoBattle(controller, S, env = {}) {
     if (rawB.far && (!(bv.begun || bv.live) || seatUnavailable(bv))) return null;
     if (rawB.far && rawB.base?.me != null && !!rawB.base.seats[rawB.base.me].ended !== !!bv.ended) return null;
     H.cfg = rawB.far ? snapshotCfg : controller.cfg;
+    const opsDash = isCoopOpsDash(rawB, bv);
+    if (opsDash && !bv.ended && !bv.drag && !rawB.base.hand?.some(c => c.playable || c.urge != null)) return null;
     const isEndedHolding = Boolean(rawB.far && bv.ended);
     if (isEndedHolding && bv.endBtn?.disabled) return null;
 
@@ -237,6 +240,11 @@ export function createAutoBattle(controller, S, env = {}) {
     // 3. Omega Phase 1 (`flags.compile`)
     const compileAct = ch1HardMode.preTurnAction({ S, b, bv, phase: 'compile', playsThisTurn, maxPlaysLimit: MAX_PLAYS_PER_TURN, endReason });
     if (compileAct) return finalizeAction(compileAct);
+
+    if (opsDash && !bv.drag && !isEndedHolding) {
+      const act = planOpsDash(b, alive, CARDS, helpers, rawB.mirror || bv.live?.L, debug);
+      if (act !== undefined) return act;
+    }
 
     // 4. Analyze turn context & lazily activate mode plugins
     const ctx = analyzeTurnContext(H, S, helpers, b, alive, playsThisTurn);
@@ -816,8 +824,10 @@ export function createAutoBattle(controller, S, env = {}) {
       let acted = false;
       try { acted = stepAutoBattle(); } catch {}
       const sp = Math.max(1, Number(controller.cfg.speedMult) || 1);
+      const bv = STATE?.bv;
+      const fast = controller.cfg.autoBattle && bv?.live?.on && isCoopOpsDash(bv.b, bv);
       const delay = controller.cfg.autoBattle
-        ? Math.max(70, Math.round((acted ? 220 : 140) / sp))
+        ? Math.max(70, Math.round((fast ? 100 : acted ? 220 : 140) / sp))
         : 350;
       setTimeout(tickAuto, delay);
     };
