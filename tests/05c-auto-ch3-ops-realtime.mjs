@@ -2,7 +2,118 @@ import assert from 'node:assert/strict';
 
 import { createAutoBattleHarness } from './lib/autoFixture.mjs';
 
+function testAlamedaSurvival() {
+  const { autoCards, ab, autoApi } = createAutoBattleHarness();
+  const trade = (id, cost, n = {}) => {
+    autoCards[id] = { ...autoCards.tr_up, id, cost, n };
+  };
+  trade('tr_stop', 0);
+  trade('tr_spoof', 1, { s: 6 });
+  trade('tr_news', 1, { s: 8 });
+  trade('tr_up', 1, { s: 5, hurt: 10, cash: 250 });
+  trade('tr_down', 1, { s: 5, hurt: 10, cash: 250 });
+  trade('tr_lazy', 1, { s: 5 });
+  trade('tr_squeeze', 2, { pct: 5, s: 5 });
+  trade('tr_gc', 2, { dmg: 16 });
+  autoCards.tr_gc.target = 'all';
+  trade('tr_npe', 1, { s: 6 });
+  const bot = (i, cd, dmg = 10, hp = 25) => ({
+    i, cd, id: 'copybot', hp, maxHp: 32, block: 0, alive: true, st: {}, move: { dmg }, def: { minion: true },
+  });
+  const choose = (...ids) => {
+    ab.hand = ids.map((id, uid) => ({ uid: uid + 1, id }));
+    return autoApi.getBattleHint()?.cardId;
+  };
+  ab.rule = { live: true };
+  ab.ch3 = true;
+  ab.enemies = [];
+  ab.energy = 1;
+  const live = ab.live = {
+    p: 100, bets: [], mode: { key: 'make' }, fx: {}, next: { energy: 1.2, beat: 6 },
+    her: { side: 1, liq: 96, left: 18 }, pool: 5400, full: 5400,
+  };
+  assert.equal(choose('tr_iceberg', 'tr_lazy'), undefined, 'save both protections for real danger');
+  live.mode = { key: 'hunt', wait: 0.6 };
+  ab.player.hp = 13;
+  assert.equal(choose('tr_iceberg', 'tr_lazy', 'tr_dump'), 'tr_iceberg', 'evade the hunt without spending energy');
+  assert.equal(choose('borrowck', 'tr_dump'), 'borrowck', 'block the 16 damage hunt even with no bots');
+  live.fx.ice = 2;
+  assert.equal(choose('borrowck', 'tr_lazy'), undefined, 'ice already covers this strike');
+  live.mode = { key: 'trend', dir: 1 };
+  live.fx = {};
+  ab.player.hp = 9;
+  assert.equal(choose('tr_up'), undefined, 'no unprotected lethal bet, even with a favorable trend');
+  live.bets = [{ side: -1, entry: 99, left: 0.45, hurt: 10 }];
+  assert.equal(choose('tr_stop', 'tr_dump'), 'tr_stop', 'prevent loss before manipulating price');
+  assert.equal(choose('borrowck', 'tr_dump'), 'borrowck', 'block an expiring loss');
+  live.fx.stop = 1;
+  assert.equal(choose('borrowck'), undefined, 'one stop covers one loss');
+  live.bets.push({ ...live.bets[0] });
+  assert.equal(choose('borrowck'), 'borrowck', 'the second bet is still dangerous');
+  live.bets = [];
+  live.fx = {};
+  ab.enemies = [bot(0, 0.35, 7), bot(1, 0.65)];
+  ab.energy = 2;
+  assert.equal(choose('tr_lazy', 'tr_squeeze', 'borrowck'), 'tr_lazy', 'avoid a lethal volley before trading');
+  ab.enemies = [bot(0, 0.4, 16, 5)];
+  assert.equal(choose('println', 'tr_squeeze'), 'println', 'interrupt a lethal bot');
+  ab.player.block = 16;
+  live.next.beat = 0.15;
+  assert.equal(choose('borrowck'), 'borrowck', 'account for block halving before the attack');
+  live.next.beat = 6;
+  ab.player.block = 0;
+  ab.player.hp = 60;
+  ab.energy = 1;
+  ab.enemies = [bot(0, 2.3, 7, 15), bot(1, 2.4, 7, 15)];
+  assert.equal(choose('println', 'tr_gc'), undefined, 'save one tick for a double kill');
+  ab.energy++;
+  assert.equal(choose('println', 'tr_gc'), 'tr_gc', 'use the saved energy for the clear');
+  ab.enemies = [];
+  live.fx = { squeeze: 2 };
+  live.push = [{ v: -3, left: 1.2 }];
+  assert.equal(choose('tr_npe'), undefined, 'do not cancel a liquidation push');
+  live.fx = {};
+  live.push = [];
+  live.fx = { halt: 4 };
+  ab.enemies = [bot(0, 0.4, 16)];
+  assert.equal(choose('tr_lazy', 'tr_iceberg', 'tr_halt'), undefined, 'do not overlap active protection');
+  live.fx = {};
+  live.mode = { key: 'hunt', wait: 0.45 };
+  ab.enemies = [];
+  ab.player.hp = 4;
+  live.bets = [{ side: 1, entry: 90, left: 3, cash: 250 }];
+  live.pool = 250;
+  assert.equal(choose('tr_take', 'tr_iceberg'), 'tr_take', 'cash out immediately for a guaranteed win');
+  live.bets = [];
+  live.pool = 5400;
+  live.mode = { key: 'make' };
+  live.her = { side: 1, liq: 94, left: 10 };
+  live.trail = Array(120).fill(96);
+  ab.player.hp = 60;
+  assert.equal(choose('tr_spoof', 'tr_pure'), 'tr_spoof', 'move the liquidation line before rewinding');
+  live.fx = { spoof: 5 };
+  live.her.liq = 97;
+  assert.equal(choose('tr_pure'), 'tr_pure', 'complete the rewind while spoof is active');
+  live.fx = {};
+  live.trail = [];
+  let forecasts = 0;
+  live.forecast = () => { forecasts++; return [99, 98, 97, 96]; };
+  assert.equal(choose('tr_up', 'tr_down'), 'tr_down', 'use the market projection to avoid a false trend');
+  assert.equal(forecasts, 1, 'all candidate trades share one forecast');
+  ab.hand = [{ uid: 1, id: 'lq_swap' }, { uid: 2, id: 'tr_lazy' }, { uid: 3, id: 'borrowck' }];
+  assert.equal(autoApi.getBattleHint(), null, 'do not discard the remaining defenses to draw');
+  ab.hand.push({ uid: 4, id: 'tr_news' });
+  assert.equal(autoApi.getBattleHint()?.pickUid, 4, 'discard a redundant forecast instead of protection');
+  ab.energy = 1;
+  ab.enemies = [bot(0, 0.4, 16)];
+  ab.player.hp = 9;
+  ab.hand = [{ uid: 1, id: 'tr_dump' }, { uid: 2, id: 'tr_lazy' }];
+  assert.equal(autoApi.stepAutoBattle(), true);
+  assert.equal(ab.played.at(-1).id, 'tr_lazy', 'the automatic player follows the survival advice');
+}
+
 export async function run() {
+  testAlamedaSurvival();
   console.log('\n=== 5c. Smart Auto Battle AI (Play Advisor / CloneLoop / Ch3 / Ops / Realtime) ===');
   const { autoCards, ab, abv, autoState, autoEnv, autoH, autoApi } = createAutoBattleHarness();
   ab.enemies[1].alive = false;
@@ -2122,5 +2233,5 @@ export async function run() {
   ab.run = { ch: 1, gold: 60, relics: [], deck: [] };
 
 
-  console.log('  [PASS] all 328 Play Advisor, CloneLoop, Ch3, Ops & Realtime assertions passed!');
+  console.log('  [PASS] Play Advisor, CloneLoop, Ch3, Alameda, Ops & Realtime assertions passed!');
 }

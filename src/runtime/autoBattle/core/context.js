@@ -1,5 +1,6 @@
 // Core turn-level context snapshot + lazy activation of chapter/mode plugins.
 
+import { readMarket, projectMarketDamage } from '../modes/alameda.js';
 import { getActiveModes } from '../modes/index.js';
 
 export function analyzeTurnContext(H, S, helpers, b, alive, autoPlaysThisTurn) {
@@ -8,7 +9,12 @@ export function analyzeTurnContext(H, S, helpers, b, alive, autoPlaysThisTurn) {
 
   const isLiveBattle = Boolean(b.live || b.rule?.live || b.rule?.dash);
   const REALTIME_IMMINENT_CD = 3.5;
-  const isImminentFoe = e => !isLiveBattle || !Number.isFinite(e?.cd) || e.cd <= REALTIME_IMMINENT_CD;
+  const market = b.live ? readMarket(b, helpers, CARDS, REALTIME_IMMINENT_CD) : null;
+  const isImminentFoe = e => {
+    if (!isLiveBattle) return true;
+    const at = (Number.isFinite(e?.cd) ? Math.max(0, e.cd) : 0) + (market?.pause || 0);
+    return at <= REALTIME_IMMINENT_CD && (!market || at >= market.lazy);
+  };
   const imminentAttackers = alive
     .filter(e => getEnemyThreat(b, e) > 0 && isImminentFoe(e))
     .sort((a, c) => (Number.isFinite(a.cd) ? a.cd : 0) - (Number.isFinite(c.cd) ? c.cd : 0));
@@ -21,8 +27,18 @@ export function analyzeTurnContext(H, S, helpers, b, alive, autoPlaysThisTurn) {
       catcherLeft--;
       continue;
     }
+    if (market) {
+      const at = Math.max(0, e.cd || 0) + market.pause;
+      market.risks.push({ at, dmg: th });
+      continue;
+    }
     incomingDmg += th;
     if (Number.isFinite(e.cd) && e.cd < minIncomingCd) minIncomingCd = e.cd;
+  }
+  if (market) {
+    projectMarketDamage(b, market);
+    incomingDmg = market.damage;
+    minIncomingCd = market.first;
   }
   const allLiveIncomingDmg = isLiveBattle
     ? alive.reduce((sum, e) => sum + getEnemyThreat(b, e), 0)
@@ -41,7 +57,7 @@ export function analyzeTurnContext(H, S, helpers, b, alive, autoPlaysThisTurn) {
   const effStartBlock = ceoAcquiring ? totalStartBlock - Math.floor(totalStartBlock / 2) : totalStartBlock;
   const firewallCovers = !isLiveBattle && !!(firewallBlock > 0 && incomingDmg <= effStartBlock);
   const neededTotalBlock = ceoAcquiring && incomingDmg > 0 ? Math.max(0, incomingDmg * 2 - 1) : incomingDmg;
-  const rawNeedBlock = H.cfg.godMode ? 0 : Math.max(0, neededTotalBlock - totalStartBlock);
+  const rawNeedBlock = H.cfg.godMode ? 0 : (market?.needBlock ?? Math.max(0, neededTotalBlock - totalStartBlock));
   const hasThornsFoeEarly = alive.some(e => (e.st?.thorns || 0) > 0);
 
   let mateCoverSurplus = 0;
@@ -319,6 +335,7 @@ export function analyzeTurnContext(H, S, helpers, b, alive, autoPlaysThisTurn) {
     helpers,
     autoPlaysThisTurn,
     isLiveBattle,
+    market,
     isImminentFoe,
     incomingDmg,
     allLiveIncomingDmg,

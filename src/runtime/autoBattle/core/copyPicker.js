@@ -409,6 +409,10 @@ export function createCopyPickerHelpers(H, S, damageHelpers) {
         if (c.id === 'ap_drop') return 3;
         if (isJunkCard(CARDS, c.id)) return 4;
         if (c.id === 'bankrupt' && (b.player?.hp || 0) >= (b.player?.maxHp || 75) * 0.85) return 5;
+        if (b.live) {
+          if (c.id === 'tr_news' && typeof b.live.forecast === 'function') return 6;
+          if (d.trade || (d.n?.block && !H.cfg.godMode)) return 80;
+        }
         if (BASIC_FILLERS.has(normCardId(c.id))) return 10;
         if (d.rarity === 'common') return 20;
         if (d.rarity === 'uncommon') return 30;
@@ -416,6 +420,7 @@ export function createCopyPickerHelpers(H, S, damageHelpers) {
       };
       const sorted = others.slice().sort((a, c) => dumpRank(a) - dumpRank(c) || (Number(!!a.up) - Number(!!c.up)));
       // Never burn (`lq_burn`) an epic/legendary/rare core card just for +1 liq when hand has nothing disposable!
+      if (b.live && dumpRank(sorted[0]) >= 80) return null;
       if (defBaseId === 'lq_burn' && dumpRank(sorted[0]) >= 60) return null;
       return sorted[0].uid;
     }
