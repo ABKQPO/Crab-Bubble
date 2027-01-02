@@ -19,6 +19,11 @@ The panel uses the same settings across runs. Actions depend on the controls and
   - **No Ads** blocks forced shake ads along with their Compute or HP penalties, and lets you claim the vending machine’s random ad discount without playing a video (preserving the one-discount limit). Popups and Junk cards remain independently toggleable.
   - Edit Block and status effect stacks on yourself or any selected enemy during battle from the **Effects** tab.
   - `Instant Win` (handles normal enemies, C++ `cheater` BSOD kill, Omega phase 2, Ultraman bankruptcy, and Dark Mode multi-wave evacuation/rescue cleanly), `+999 Block`, `Draw +3`, `+3 Compute`, `Clear Popups & Debuffs` (also clears `cite` fake rules, `deadlock` locks, and MadIndie masks/`dk_slop`)
+- **Defend the Server**
+  - Enter a tower run and open **Combat**. Auto Battle uses the active character's hand and energy. Select movement and ultimates separately. Manual input takes priority.
+  - Auto-gather routes to salvageable obstacles between waves. Auto-restock picks up supplies at the base or a depot and delivers them to buildings. Kills already credit loot to stock.
+  - In solo play, edit individual materials, set all amounts, restore structures, reload weapons, upgrade defenses or call the next wave. Auto-build spends stock and is off by default. Auto-pick can skip unsuitable cards and is also off by default.
+  - Room actions use your seat. Shared stock is read-only and spectators send no actions. Save exports include the separate tower slot.
 - **Add & Deck**
   - Browse and filter cards across all four chapters (including production variants) with live card previews; add base or upgraded copies to your hand or deck, or redraw your hand on demand.
   - Upgrade, downgrade, or remove individual cards, upgrade or revert the entire deck at once, and purge Junk cards.
@@ -65,7 +70,9 @@ npm run build
 npm test
 ```
 
-Outputs in `dist/`:
+Set `CRAB_BUBBLE_TOWER_GAME` to a local deployed game module before running `npm test -- tower` to check the renderer and reward hooks against that build.
+
+The build writes these files to `dist/`.
 - `Crab-Bubble.js` (readable DevTools console script)
 - `Crab-Bubble.min.js` (minified console script)
 - `Crab-Bubble.user.js` (Tampermonkey / Violentmonkey userscript)
