@@ -10,6 +10,7 @@ export function attachCrabBubbleBridge(H, S, env = {}) {
   if (!H || !S) return;
   const { applySpeed, syncDarkMode } = installHooks(H, S);
   H._tower = game => createTower(game, H.cfg, S.saveRun);
+  H._towerPick = reward => S.STATE?.wv?.root?.__cbTower?.pick(reward);
   const battle = createAutoBattle(H, S, env);
   const api = createActions(H, S, { applySpeed, syncDarkMode, ...battle }, env);
   H._bind(api);

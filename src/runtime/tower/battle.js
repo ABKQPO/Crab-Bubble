@@ -69,3 +69,38 @@ export function shouldCast(s, foes) {
   return near.some(f => f.on === 'home' || f.hp >= 45) ||
     near.length >= 3 || (near.length && p.hp < p.max * 0.35);
 }
+
+// Power cards leave the draw cycle. Prefer scaling, then efficient ranged
+// damage. Avoid filling a small deck with unusable or destructive tools.
+export function chooseReward(g, { t, list }, cfg) {
+  if (!list?.length) return;
+  const { s } = g;
+  const guns = s.builds.some(b => g.builds[b.kind]?.hit && !b.life) || (!g.live && cfg.towerBuild);
+  if (t === 'relic') {
+    const order = ['psu', 'keyboard', 'intern', 'firewall', 'backup', 'dongle', 'ssd', 'lambda',
+      'monitor', 'weekly', 'plush', 'gitignore', 'headphone', 'chair', 'bonus'];
+    if (guns) order.splice(2, 0, 'bucket', 'cooler', 'rgb');
+    for (const id of order) if (list.includes(id)) return list.indexOf(id);
+    return 0;
+  }
+  if (t !== 'card') return;
+  let selected = -1, best = 0;
+  for (const [i, c] of list.entries()) {
+    const d = g.card(c);
+    if (!d || d.way === 'wreck' || d.fee || d.walls || d.warp) continue;
+    let score = 0;
+    if (d.power) {
+      score = ({ compound: 100, smite: 60, flow: 42, merge: 48, deploy: 35, crawler: 25,
+        link: guns ? 46 : 0, lts: guns ? 20 : 0, fund: 12 })[d.power] ?? 8;
+    } else if (d.way) {
+      const damage = (d.hit || 0) * (d.times || 1) + (d.riir || 0);
+      const area = ['line', 'round', 'fan', 'blast'].includes(d.way);
+      score = (damage * (area ? 1.7 : 1) + (d.refund || 0) * 6 + (d.vuln ? 5 : 0)) /
+        (0.5 + 0.5 * d.cost) + d.range - 8 - (d.hp || 0) * 3;
+    } else if (d.temp || d.mates) score = 28;
+    else if (d.en || d.stun || d.rust || d.heal || d.twice) score = 7;
+    else if (guns && (d.ammo || d.volley || d.bless || d.rush)) score = 12;
+    if (score > best) { selected = i; best = score; }
+  }
+  return selected;
+}

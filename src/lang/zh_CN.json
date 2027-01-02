@@ -200,6 +200,7 @@
   "ui.tower.reload": "补满弹药和燃料",
   "ui.tower.repair": "修复基地和建筑",
   "ui.tower.return": "返回基地",
+  "ui.tower.rewards": "自动领奖，跳过不合适的牌",
   "ui.tower.room": "仅操作自己的角色。房间库存只读，括号内为随身数量。",
   "ui.tower.spectator": "观战中，仅显示状态",
   "ui.tower.stats": "第 {wave} 波 · 敌人 {enemies} · 下波 {next} 秒\n基地 {base}/{max} · 算力 {energy}/{capacity} · 大招 {ult} 秒",

@@ -1,4 +1,4 @@
-import { choosePlay, shouldCast } from './battle.js';
+import { choosePlay, chooseReward, shouldCast } from './battle.js';
 import { createRouter, placeGun } from './route.js';
 
 // One controller per mounted renderer. The view owns the clock and lifetime.
@@ -134,6 +134,10 @@ export function createTower(g, cfg, save) {
       }
     },
     command,
+    pick(reward) {
+      if (!cfg.towerRewards || error || spectator() || s.over || !s.owed?.includes(reward)) return;
+      try { return chooseReward(g, reward, cfg); } catch { /* Keep the manual picker. */ }
+    },
     info() {
       const p = s.p;
       return {

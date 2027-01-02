@@ -200,6 +200,7 @@
   "ui.tower.reload": "Refill ammo and fuel",
   "ui.tower.repair": "Repair all structures",
   "ui.tower.return": "Return to base",
+  "ui.tower.rewards": "Auto-pick rewards and skip unsuitable cards",
   "ui.tower.room": "Only your character is controlled. Room inventory is read-only. Carried amounts appear in parentheses.",
   "ui.tower.spectator": "Spectating · view only",
   "ui.tower.stats": "Wave {wave} · {enemies} enemies · Next in {next}s\nBase {base}/{max} · Energy {energy}/{capacity} · Ult {ult}s",

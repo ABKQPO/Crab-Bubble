@@ -13,6 +13,7 @@ export function towerHtml(text) {
       ${toggle('towerSupply', 'ui.tower.deliver')}${toggle('towerBuild', 'ui.tower.build')}
       ${button('return')}${button('ult')}
     </div>
+    ${toggle('towerRewards', 'ui.tower.rewards')}
     <div class="note" id="towerNote"></div>
     <div class="sep">${text('ui.tower.inventory')}</div>
     <div id="towerStock"></div>

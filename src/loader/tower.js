@@ -32,5 +32,12 @@ export function patchTower(code) {
   const at = start.index + entry.index;
   const setup = 'const __cbTower=window.__CRAB_BUBBLE__?._tower?.({' + input +
     '});if(__cbTower)Object.defineProperty(' + ui[2] + ',"__cbTower",{value:__cbTower,configurable:true});';
-  return code.slice(0, at) + setup + entry[0] + '__cbTower?.tick();' + code.slice(at + entry[0].length);
+  const patched = code.slice(0, at) + setup + entry[0] + '__cbTower?.tick();' + code.slice(at + entry[0].length);
+  // Only replace the result of the two tower pickers. The game still handles
+  // choice validation, queue progression, saves and room acknowledgements.
+  const picker = /([\w$]+)\.t===[`"']card[`"']\?await [\w$]+\([\w$]+,\{title:[\w$]+\.pick,cards:\1\.list,no:[\w$]+\.pick\.none\}\):await [\w$]+\([\w$]+,\{title:[\w$]+\.relic,sub:[`"']{2},ids:\1\.list\}\)/g;
+  return patched.replace(picker, (original, reward, offset) => {
+    if (!patched.slice(offset - 100, offset).includes('.owed')) return original;
+    return 'window.__CRAB_BUBBLE__?._towerPick?.(' + reward + ')??(' + original + ')';
+  });
 }
