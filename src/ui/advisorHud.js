@@ -68,7 +68,34 @@ function hasBlockingOverlay(doc) {
   return false;
 }
 
-export function scanActiveChoices(doc, nameToId, shopStock = null, gameText = null) {
+function detectBenchKind(modal, m, getBenchJob, inline) {
+  // The 3D Rig shares the vending layout, but rewards can override its title.
+  // Only the top modal owns the current action, even with a shop underneath.
+  switch (getBenchJob?.()) {
+    case 'rm': return 'remove';
+    case 'up': return 'upgrade';
+    case 'copy': return 'copy';
+  }
+  if (inline) {
+    const title = inline.querySelector('h3')?.textContent || '';
+    const action = inline.querySelector('button.go')?.textContent || '';
+    const text = title + ' ' + action;
+    if (m.shredder.test(text) || m.shopRemove.test(text)) return 'remove';
+    if (m.copy.test(text)) return 'copy';
+    if (m.press.test(text) || m.shopUpgrade.test(text)) return 'upgrade';
+    return null;
+  }
+  // Older 2D benches can use blob URLs. The paper bin identifies the shredder.
+  const backdrop = modal.querySelector('img.backdrop')?.getAttribute('src') || '';
+  if (modal.querySelector('.slice.tank, button.start, i.pane') || backdrop.includes('shredder')) return 'remove';
+  const header = (modal.getAttribute?.('aria-label') || '') + ' ' + (modal.querySelector('.chalk.slate')?.textContent || '');
+  const press = modal.querySelector('button.crank, i.roll');
+  if (!press && m.shredder.test(header)) return 'remove';
+  if (m.copy.test(header)) return 'copy';
+  return press || backdrop.includes('press') || m.press.test(header) ? 'upgrade' : null;
+}
+
+export function scanActiveChoices(doc, nameToId, shopStock = null, gameText = null, getBenchJob = null) {
   if (!doc) return null;
   if (hasBlockingOverlay(doc)) return null;
   // Scope strictly to the topmost visible `.modal` in the Vue modal stack (`qf`),
@@ -124,20 +151,8 @@ export function scanActiveChoices(doc, nameToId, shopStock = null, gameText = nu
 
   // 3. Bench modal (Upgrade `press` / Remove `shredder` / Copy `press` with copy title)
   if (topModal.classList?.contains('scene') && topModal.querySelector('.leaf')) {
-    const backdropSrc = topModal.querySelector('img.backdrop')?.getAttribute('src') || '';
-    const slateText = topModal.querySelector('.chalk.slate')?.textContent || '';
-    const ariaLabel = topModal.getAttribute?.('aria-label') || '';
-    const headerText = `${ariaLabel} ${slateText}`;
-    const hasPressControls = Boolean(topModal.querySelector('button.crank, i.roll'));
-    // V9+ encrypted asset packs rewrite `<img class="backdrop" src>` to `blob:` URLs, so detect Shredder
-    // structurally via its exclusive DOM controls (`.slice.tank`, `button.start`, `i.pane`), plus legacy
-    // backdrop filename and slate/title text fallbacks!
-    const isShredder =
-      Boolean(topModal.querySelector('.slice.tank, button.start, i.pane')) ||
-      backdropSrc.includes('shredder') ||
-      (!hasPressControls && m.shredder.test(headerText));
-    const isCopy = !isShredder && m.copy.test(headerText);
-    const benchKind = isShredder ? 'remove' : isCopy ? 'copy' : 'upgrade';
+    const benchKind = detectBenchKind(topModal, m, getBenchJob);
+    if (!benchKind) return null;
     const pockets = [...topModal.querySelectorAll('.leaf .pocket')];
     const navBtns = [...topModal.querySelectorAll('nav.tabs > button')];
     const activePageIdx = Math.max(0, navBtns.findIndex(b => b.classList.contains('on')));
@@ -246,11 +261,8 @@ export function scanActiveChoices(doc, nameToId, shopStock = null, gameText = nu
     // 5a. V14 Inline Vending Upgrade / Remove Bench (`.modal.vend.picking section.bench`)
     const vendBench = topModal.querySelector('section.bench');
     if (vendBench) {
-      const h3Text = vendBench.querySelector('h3')?.textContent || '';
-      const goText = vendBench.querySelector('button.go')?.textContent || '';
-      const benchText = `${h3Text} ${goText}`;
-      const isShredder = m.shredder.test(benchText) || m.shopRemove.test(benchText);
-      const benchKind = isShredder ? 'remove' : 'upgrade';
+      const benchKind = detectBenchKind(topModal, m, getBenchJob, vendBench);
+      if (!benchKind) return null;
       const deckEl = vendBench.querySelector('.deck');
       const cardBtns = [...(deckEl || vendBench).querySelectorAll('button.card[data-id]')].filter(el => !el.disabled);
       if (cardBtns.length) {
@@ -779,7 +791,7 @@ export function createAdvisorHud({ layerEl, cfg, getApi, isMobileRef }) {
     if (!cfg.agi || !api.evaluatePicks) return clear();
 
     refreshRelicIndex(api);
-    const detected = scanActiveChoices(document, nameToId, api.getShopStock, api.getGameText?.());
+    const detected = scanActiveChoices(document, nameToId, api.getShopStock, api.getGameText?.(), api.getBenchJob);
     if (!detected?.bench) {
       benchState.modalEl = null;
       benchState.doneSlots.clear();
@@ -1029,11 +1041,11 @@ export function createAdvisorHud({ layerEl, cfg, getApi, isMobileRef }) {
       }
     }
 
+    const actionLbl = detected.kind === 'remove' ? 'DEL' : detected.kind === 'copy' ? 'COPY' : 'UP';
     if (bestPageHint > 0 && !evalRes.recommendSkip && detected.navEl) {
       const nRect = detected.navEl.getBoundingClientRect();
       if (nRect.width > 0) {
         const hint = document.createElement('div');
-        const actionLbl = detected.kind === 'remove' ? 'DEL' : detected.kind === 'copy' ? 'COPY' : 'UP';
         hint.className = 'adv-pill ' + (detected.kind === 'remove' ? 'del' : 'best') + (mob ? ' mobile' : '');
         hint.style.left = Math.round(nRect.left + nRect.width / 2) + 'px';
         hint.style.top = Math.max(26, Math.round(nRect.top - 6)) + 'px';
@@ -1046,7 +1058,6 @@ export function createAdvisorHud({ layerEl, cfg, getApi, isMobileRef }) {
 
     if (bestScrollDir && !evalRes.recommendSkip && scrollRect) {
       const hint = document.createElement('div');
-      const actionLbl = detected.kind === 'remove' ? 'DEL' : 'UP';
       hint.className = 'adv-pill ' + (detected.kind === 'remove' ? 'del' : 'best') + (bestScrollDir === 'ABOVE' ? ' inside' : '') + (mob ? ' mobile' : '');
       hint.style.left = Math.round(scrollRect.left + scrollRect.width / 2) + 'px';
       hint.style.top = Math.round(bestScrollDir === 'ABOVE' ? viewTop + 4 : viewBot - 6) + 'px';

@@ -501,6 +501,7 @@ export function createActions(
     evaluateForge: (cardId, bugs, opts) => evaluateForgeResult(H, S, cardId, bugs, opts),
     getLocaleTranslator: () => (typeof LOCALE_TR === 'function' ? LOCALE_TR : null),
     getGameText: () => gameText,
+    getBenchJob: () => MODALS?.at(-1)?.props?.job,
     towerInfo: () => tower()?.info(),
     towerCommand: (key, value) => tower()?.command(key, value) ?? false,
     getDeckSnapshot: () =>

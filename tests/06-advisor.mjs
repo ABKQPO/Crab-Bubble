@@ -124,12 +124,13 @@ console.log('\n=== 6. AGI (Pick, Upgrade, Remove & Copy Recommendations) ===');
     world: { s: { foes: [] } },
   };
   let advApi = null;
+  const modals = [];
   const advH = {
     _noAutoLoop: true,
     cfg: { godMode: false, noJunk: false, infLight: false, agi: true },
     _bind(api) { advApi = api; },
   };
-  attachCrabBubbleBridge(advH, { CARDS: advCards, RELICS: advRelics, STATE: advState, SPEEDS: [1, 1.8] }, {
+  attachCrabBubbleBridge(advH, { CARDS: advCards, RELICS: advRelics, STATE: advState, MODALS: modals, SPEEDS: [1, 1.8] }, {
     doc: { querySelectorAll: () => [] },
     storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} },
     loc: { reload: () => {} },
@@ -1470,16 +1471,12 @@ console.log('\n=== 6. AGI (Pick, Upgrade, Remove & Copy Recommendations) ===');
   );
 
   // V14 Inline Vending Bench (`.modal.vend.picking section.bench .deck`): detects remove & upgrade, hides on `.watching`!
-  const mkV14VendBench = (mode, watching = false) => {
-    const cards = [
-      { disabled: false, classList: mkClassList('card'), getAttribute: a => (a === 'data-id' ? 'op_stab' : ''), querySelector: () => null },
-      { disabled: false, classList: mkClassList('card'), getAttribute: a => (a === 'data-id' ? 'op_four' : ''), querySelector: () => null },
-    ];
+  const mkInlineBench = (title, action, cards, watching = false) => {
     const deckEl = { querySelectorAll: sel => (sel === 'button.card[data-id]' ? cards : []) };
     const benchEl = {
       querySelector: sel => {
-        if (sel === 'h3') return { textContent: mode === 'rm' ? '删掉一张牌' : '升级一张牌' };
-        if (sel === 'button.go') return { textContent: mode === 'rm' ? '删牌 50' : '升级 75' };
+        if (sel === 'h3') return { textContent: title };
+        if (sel === 'button.go') return { textContent: action };
         if (sel === '.deck') return deckEl;
         if (sel === 'button.ghost') return { textContent: '先不用' };
         return null;
@@ -1494,6 +1491,10 @@ console.log('\n=== 6. AGI (Pick, Upgrade, Remove & Copy Recommendations) ===');
       querySelectorAll: () => [],
     };
   };
+  const mkV14VendBench = (mode, watching) => mkInlineBench(
+    mode === 'rm' ? '删掉一张牌' : '升级一张牌', mode === 'rm' ? '删牌 50' : '升级 75',
+    ['op_stab', 'op_four'].map(mkBenchCard), watching
+  );
   const v14RmBench = scanActiveChoices(mkDoc([mkV14VendBench('rm')]), new Map(), opsStock);
   assert.equal(v14RmBench?.kind, 'remove', 'V14 inline vending shredder detected as remove');
   assert.equal(v14RmBench?.vendBench, true, 'marks V14 inline vending bench with vendBench=true');
@@ -1501,6 +1502,32 @@ console.log('\n=== 6. AGI (Pick, Upgrade, Remove & Copy Recommendations) ===');
   const v14UpBench = scanActiveChoices(mkDoc([mkV14VendBench('up')]), new Map(), opsStock);
   assert.equal(v14UpBench?.kind, 'upgrade', 'V14 inline vending press detected as upgrade');
   assert.equal(scanActiveChoices(mkDoc([mkV14VendBench('rm', true)]), new Map(), opsStock), null, 'hides pills during V14 vending .watching animation');
+
+  // Endless uses a Rig with the vending layout but a different title and confirmation button.
+  const trimCards = [mkBenchCard('println'), mkBenchCard('debt'), mkBenchCardOpt('borrowck', { up: true })];
+  const trim = mkInlineBench('删掉两张牌', '删掉这张', trimCards);
+  const scanBench = (el, labels = gameText) =>
+    scanGameChoices(mkDoc([el]), new Map(), null, labels, advApi.getBenchJob);
+  modals.push({ props: { job: 'up' } }, { props: { job: 'rm', count: 2 } });
+  const firstTrim = scanBench(trim);
+  assert.equal(firstTrim.kind, 'remove', 'endless trim uses the topmost job even with a custom title');
+  assert.deepEqual(firstTrim.entries.map(e => e.kind), ['remove', 'remove', 'remove']);
+  assert.equal(firstTrim.entries[2].up, true, 'already upgraded cards remain eligible for removal');
+  assert.equal(advApi.evaluatePicks(firstTrim.kind, firstTrim.entries).best.id, 'debt');
+  trimCards.splice(1, 1);
+  assert.equal(scanBench(trim).kind, 'remove', 'second trim stays on removal scoring');
+  modals.pop();
+  assert.equal(scanBench(mkInlineBench('升级两张牌', '升级这张', trimCards)).kind, 'upgrade');
+  modals.push({ props: { job: 'copy' } });
+  assert.equal(scanBench(mkInlineBench('复制哪一张', '复制这张', trimCards)).kind, 'copy');
+  modals.push({ props: { stock: opsStock } });
+  assert.equal(scanBench(mkV14VendBench('rm')).kind, 'remove', 'shop cannot inherit a hidden bench job');
+  modals.length = 0;
+  assert.equal(scanBench(trim, { benchPick: { rm: '删掉这张' } }).kind, 'remove', 'localized action fallback without a modal stack');
+  assert.equal(scanBench(mkInlineBench('Remove two cards', 'Remove this card', trimCards),
+    { benchPick: { rm: 'Remove this card' } }).kind, 'remove');
+  assert.equal(scanBench(mkInlineBench('', '', trimCards)), null, 'unidentified actions must not offer upgrades');
+  assert.equal(scanBench(mkBlobBench({ slate: '' })), null, 'an unidentified 2D bench must not offer upgrades either');
 
   // Ops `op_both` Pick Advisor warns on low HP without sustain, and improves with `op_reap` + healthy HP!
   advState.run = { hp: 28, maxHp: 75, gold: 50, ch: 3, ops: { deaths: 0 }, relics: [], beaten: [], deck: [{ id: 'op_stab' }, { id: 'op_cut' }] };
@@ -1812,6 +1839,6 @@ console.log('\n=== 6. AGI (Pick, Upgrade, Remove & Copy Recommendations) ===');
   advState.world.s.foes = [];
   advState.wv = null;
 
-  console.log('  [PASS] all 304 AGI (Pick / Upgrade / Remove / Copy / Forge / Route / Choices / Shop Services / Ch4 / V17 / Anti-Bloat Skip) assertions passed!');
+  console.log('  [PASS] AGI (Pick / Upgrade / Remove / Copy / Forge / Route / Choices / Shop Services / Ch4 / V17 / Endless / Anti-Bloat Skip)');
 }
 }

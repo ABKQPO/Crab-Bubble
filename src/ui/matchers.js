@@ -92,7 +92,7 @@ export function getMatchers(game) {
   if (!game || typeof game !== 'object') game = empty;
   const saved = cache.get(game);
   if (saved) return saved;
-  const { bench, shop, atm } = game;
+  const { bench, benchPick, shop, atm } = game;
   const bugs = rows(game.bugs, item => Array.isArray(item) ? item : []);
   const shared = new Set(), seen = new Set();
   for (const [, terms] of bugs) for (const term of terms) {
@@ -107,8 +107,9 @@ export function getMatchers(game) {
     perk: rows(game.perks, item => [item.name]),
     shopRemove: matches(shop?.remove, game.remove),
     shopUpgrade: matches(shop?.upgrade, game.upgrade),
-    shredder: matches(bench?.rm?.title, bench?.rm?.sub, game.remove, game.camp?.sqlite),
-    copy: matches(bench?.copy?.title, bench?.copy?.sub),
+    shredder: matches(bench?.rm?.title, bench?.rm?.sub, bench?.some?.[1], benchPick?.rm, game.remove, game.camp?.sqlite),
+    press: matches(bench?.up?.title, bench?.some?.[0], benchPick?.up, game.camp?.wasm),
+    copy: matches(bench?.copy?.title, bench?.copy?.sub, benchPick?.copy),
     atmLeave: matches(atm?.leave),
     watchAd: matches(game.watchAd),
   };

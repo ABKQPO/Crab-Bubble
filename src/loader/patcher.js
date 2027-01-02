@@ -359,6 +359,7 @@ export function uiBindings(code, symbols) {
     close: ref(core, '.close'), generate: ref(tab, '.tab?.gen?.label'), skip: ref(skip, '.skip'),
     take: ref(core, '.gift?.ok'), closeAd: ref(ad, '.close'),
     piles: ref(piles, '.piles'), deck: ref(core, '.hud?.deck'), shop: ref(core, '.shop'), bench: ref(core, '.bench'),
+    benchPick: ref(core, '.peek?.pick'),
     boons: refs([ref(core, '.boon'), ...boons.map(id => ref(id))]),
     events: ref(events), camp: ref(camp), camps: refs(camps.map(id => ref(id))),
     rest: ref(ops, '.rest'), bluff: ref(bluff, '.pick'), atm: ref(forge, '.atm'), watchAd: ref(ad, '.watch'),

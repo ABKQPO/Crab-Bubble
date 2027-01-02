@@ -8,7 +8,7 @@ import { resolveSplitEntry, patchGameCode, uiBindings } from '../src/loader/patc
 function checkGameText(code, symbols) {
   const bindings = uiBindings(code, symbols);
   for (const field of ['enemyName', 'chapters', 'mech', 'purge', 'alameda', 'events', 'camp', 'asks',
-    'bugs', 'types', 'schools', 'piles', 'deck', 'shop', 'bench', 'rest', 'bluff', 'atm', 'watchAd',
+    'bugs', 'types', 'schools', 'piles', 'deck', 'shop', 'bench', 'benchPick', 'rest', 'bluff', 'atm', 'watchAd',
     'remove', 'upgrade', 'rules', 'perks', 'unplayable', 'oa', 'gray', 'tab', 'lever',
     'energy', 'endTurn', 'tradeEnd', 'close', 'generate', 'skip', 'take', 'closeAd']) {
     assert.ok(bindings.includes(field + ':(typeof '), 'game exposes ' + field);
