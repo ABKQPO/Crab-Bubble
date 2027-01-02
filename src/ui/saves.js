@@ -6,6 +6,19 @@ export function onTitleScreen(doc = document) {
   return !!title?.matches('#home.layer.front, #ide.layer') && !doc.getElementById('battle') && !doc.getElementById('map');
 }
 
+export function validTowerSave(d) {
+  const s = d?.s, p = s?.all?.[0];
+  const nonnegative = n => Number.isFinite(n) && n >= 0;
+  return s?.v === 2 && Number.isInteger(s.seed) && Number.isInteger(s.r) && Number.isInteger(s.n) &&
+    nonnegative(d.at) && nonnegative(s.t) && s.home?.kind === 'home' &&
+    nonnegative(s.home.hp) && s.home.max > 0 && s.home.hp <= s.home.max &&
+    Array.isArray(s.all) && s.all.length === 1 && ['crab', 'tank', 'priest'].includes(p?.role) &&
+    nonnegative(p.gold) && nonnegative(p.hp) && p.max > 0 && p.hp <= p.max &&
+    ['hand', 'draw', 'done', 'gone', 'packs', 'owed'].every(key => Array.isArray(p[key])) &&
+    ['foes', 'builds', 'smashed', 'queue', 'ruins', 'waves'].every(key => Array.isArray(s[key])) &&
+    ['rust', 'si', 'log', 'bin', 'chip'].every(key => nonnegative(s.stock?.[key]));
+}
+
 export function mountSaves({ root, el, hack, api }) {
   const localRun = r =>
     r &&
@@ -23,8 +36,9 @@ export function mountSaves({ root, el, hack, api }) {
     if (r.ops) return 'crab-ops';
     return r.ch === 1 ? 'crab-save' : 'crab-save-' + r.ch;
   }
-  const slots = new Set([...Object.keys(saveChapters), 'crab-meta', 'fishing-crab-master-v1']);
+  const slots = new Set([...Object.keys(saveChapters), 'crab-tower', 'crab-meta', 'fishing-crab-master-v1']);
   function slotLabel(k) {
+    if (k === 'crab-tower') return msg('save.tower');
     if (k === 'crab-meta') return msg('save.codex_achievements');
     if (k === 'fishing-crab-master-v1') return msg('save.crab_fishing_minigame');
     return slots.has(k) ? chapterLabel(api()?.getGameText?.(), saveChapters[k]) : msg('save.unknown_save');
@@ -82,6 +96,10 @@ export function mountSaves({ root, el, hack, api }) {
       throw Error(msg('save.mismatch', { slot: slotLabel(k) }));
     };
     if (!slots.has(k) || !isObj(d)) bad();
+    if (k === 'crab-tower') {
+      if (!validTowerSave(d)) bad();
+      return;
+    }
     if (k === 'crab-meta') {
       if (!Array.isArray(d.seen) || !Array.isArray(d.achieved) || !Number.isFinite(d.wins)) bad();
       return;
@@ -144,6 +162,10 @@ export function mountSaves({ root, el, hack, api }) {
     if (raw === null) return msg('save.empty_slot');
     try {
       const d = JSON.parse(raw);
+      if (d.s?.v === 2 && d.s.home) {
+        const { n, home, builds } = d.s;
+        return msg('save.summary.tower', { wave: n, hp: Math.ceil(home.hp), max: home.max, count: builds.length }) + '\n' + dateText(d.at);
+      }
       if (d.run) {
         const r = d.run;
         return (
@@ -251,6 +273,8 @@ export function mountSaves({ root, el, hack, api }) {
     if (Object.hasOwn(file, 'format')) {
       if (file.format !== format || file.version !== 1 || !isObj(file.entries)) throw Error(msg('save.unsupported_backup_version'));
       entries = file.entries;
+    } else if (file.s?.v === 2 && file.s.home) {
+      entries = { 'crab-tower': file };
     } else if (isObj(file.run)) {
       const key = runSlot(file.run);
       entries = { [key]: file };

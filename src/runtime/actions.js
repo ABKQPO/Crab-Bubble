@@ -514,6 +514,12 @@ export function createActions(
 
     async resumeRun(mode) {
       if (runReadOnly()) throw Error(msg('ui.error.read_only'));
+      if (mode === 'tower') {
+        const slot = S.TOWER?.load?.();
+        if (!slot || !S.TOWER.resume) return false;
+        try { audioUnlock?.(); } catch {}
+        return S.TOWER.resume(slot);
+      }
       const key =
         mode === 'loop'
           ? KEY_LOOP || 'crab-loop'
@@ -1257,6 +1263,7 @@ export function createActions(
         removeProtectedKey(KEY_DARK_RAW || 'crab-dark-0');
         removeProtectedKey(KEY_OPS || 'crab-ops');
         removeProtectedKey(KEY_RUSH || 'crab-rush');
+        removeProtectedKey('crab-tower');
       } catch {}
       loc?.reload();
     },
