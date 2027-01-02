@@ -2,7 +2,8 @@ import { chapterLabel, plain, saveChapters } from './language.js';
 import { msg, panelLocale, optionalMsg } from '../lang/index.js';
 import { createFacePreview } from './face.js';
 import { mountSaves, onTitleScreen } from './saves.js';
-export function controls({ root, host, api, cfg, win, orb, hack }) {
+import { mountTower } from './tower.js';
+export function controls({ root, host, api, cfg, win, orb, hack, activateTab }) {
   const el = id => root.getElementById(id);
   const tip = el('help'), tabs = el('tabs');
   const btn = (name, fn) => {
@@ -436,6 +437,7 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     watch('val-' + k, set);
   }
   const saves = mountSaves({ root, el, hack, api });
+  const tower = mountTower(root, api, cfg, activateTab);
   const saveLabel = k => chapterLabel(api()?.getGameText?.(), saveChapters[k]);
   let stamp = null,
     editing = null;
@@ -586,10 +588,10 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
     writeControls.push(root.querySelector('input[data-c="' + name + '"]'));
   }
   let readOnly = false, inputs;
-  function syncAccess(tab) {
-    const locked = !!ex()?.runReadOnly?.();
+  function syncAccess(tab, defense) {
+    const locked = defense ? defense.live : !!ex()?.runReadOnly?.();
     const note = el('snapshotNote');
-    const hideNote = !locked || tab === 'misc' || tab === 'agi';
+    const hideNote = !locked || tab === 'misc' || tab === 'agi' || !!defense && tab === 'combat';
     if (note.hidden !== hideNote) note.hidden = hideNote;
     if (tab === 'combat') {
       const button = el('b-clear-fx');
@@ -616,8 +618,8 @@ export function controls({ root, host, api, cfg, win, orb, hack }) {
   let prevScene;
   function tick() {
     if (document.hidden || host.hidden || !cfg.menuOpen || cfg.menuCollapsed) return;
-    const tab = cfg.activeTab;
-    syncAccess(tab);
+    const defense = tower(), tab = cfg.activeTab;
+    syncAccess(tab, defense);
     if (tab === 'misc') {
       const slots = saves();
       const keys = slots ? editableKeys.filter(k => slots.has(k)) : [];

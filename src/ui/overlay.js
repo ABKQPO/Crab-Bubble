@@ -129,6 +129,7 @@ export function mountOverlay({ hack, cfg, saveCfg, getApi, styleCss, version = '
     cb.checked = !!cfg[k];
     cb.addEventListener('change', () => {
       cfg[k] = cb.checked;
+      if (k === 'autoBattle') for (const peer of $$s('input[data-c="autoBattle"]')) peer.checked = cb.checked;
       saveCfg();
       if (k === 'infEnergy' || k === 'oneShot') getApi()?.syncCombat();
       if (k === 'infLight' || k === 'noDarkness') getApi()?.syncDarkMode?.();
@@ -163,7 +164,7 @@ export function mountOverlay({ hack, cfg, saveCfg, getApi, styleCss, version = '
   });
 
   // Card & relic dropdowns
-  const aux = controls({ root: shadow, host, api: getApi, cfg, win: menuWin, orb: mobBtn, hack });
+  const aux = controls({ root: shadow, host, api: getApi, cfg, win: menuWin, orb: mobBtn, hack, activateTab });
   let userOrb = false,
     userPanel = false,
     moving,

@@ -1,4 +1,5 @@
 import { msg } from '../lang/index.js';
+import { towerHtml } from './tower.js';
 
 function htmlText(key) {
   return msg(key).replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('"', '&quot;');
@@ -29,6 +30,8 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
       <div class="content">
       <div class="note" id="snapshotNote" hidden>${text('ui.snapshot_notice')}</div>
       <div class="pane active" data-p="combat">
+        ${towerHtml(text)}
+        <div id="regularCombat">
         <div class="sep">${text('ui.combat_rules')}</div>
         <div class="grid2">
           <label class="chk"><input type="checkbox" data-c="godMode"><span>${text('ui.god_mode')}</span></label>
@@ -57,6 +60,7 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
           <button class="btn" id="b-en">${text('ui.plus_3_compute')}</button>
         </div>
         <button class="btn" id="b-clear-fx">${text('ui.clear_pop_ups_debuffs')}</button>
+        </div>
       </div>
 
       <div class="pane" data-p="deck">
@@ -100,7 +104,7 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
           <button class="btn" id="clearMobile">${text('ui.clear_ui_disruptions')}</button>
           <button class="btn" id="buyOut" hidden></button>
           <button class="btn" id="renewPass">${text('ui.renew_pass_to_30_steps')}</button>
-        </div><div id="valueMsg" role="status"></div><div class="sep">${text('ui.map_exploration')}</div>
+        </div><div id="valueMsg" role="status"></div><div id="regularWorld"><div class="sep">${text('ui.map_exploration')}</div>
         <label class="chk"><input type="checkbox" data-c="freezeFoes"><span>${text('ui.freeze_enemies')}</span></label>
         <label class="chk"><input type="checkbox" data-c="infLight"><span>${text('ui.infinite_flashlight_charge')}</span></label>
         <div class="grid2">
@@ -113,6 +117,7 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
         <div class="row">
           <select id="boss-sel"></select>
           <button class="btn" id="b-boss">${text('ui.fight')}</button>
+        </div>
         </div>
       </div>
 
