@@ -24,6 +24,7 @@ function statusFields(bar, root) {
   const contents = bar.attachShadow({ mode: 'open' });
   contents.innerHTML = `<style>
     :host{position:absolute;left:0;top:0;width:max-content;transform-origin:0 0;cursor:grab;touch-action:none;user-select:none;white-space:nowrap}
+    :host([hidden]){display:none!important}
     :host([data-drag]){cursor:grabbing;transform:none!important;transition:none!important}
     section{display:grid;height:100%;align-content:space-evenly;font:14px/1 var(--head);font-variant-numeric:tabular-nums}
     div{display:flex;gap:.85em}

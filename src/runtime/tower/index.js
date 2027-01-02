@@ -1,9 +1,12 @@
 import { choosePlay, chooseReward, shouldCast } from './battle.js';
 import { createRouter, placeGun } from './route.js';
+import { gateEffects } from '../effects.js';
 
 // One controller per mounted renderer. The view owns the clock and lifetime.
-export function createTower(g, cfg, save) {
+export function createTower(g, cfg, save, speeds) {
   const { s, live, ops } = g;
+  gateEffects(g.particles, ['puff', 'spark', 'fire', 'smoke', 'steam'], cfg);
+  gateEffects(g.flash, ['animate'], cfg);
   const pending = new Map();
   const spectator = () => !!live && (live.idle || live.s !== s || s.all[live.me] !== s.p);
   let player, path, router, task = 'idle', recall = false;
@@ -128,6 +131,9 @@ export function createTower(g, cfg, save) {
     if (plan.path.length || p.path === path) p.path = path = plan.path;
   }
   return {
+    get speed() {
+      return live ? 1 : Math.min(5, Math.max(0.5, Number(speeds?.[0] ?? cfg.speedMult) || 1));
+    },
     tick() {
       if (error) return;
       try { step(); } catch (e) {

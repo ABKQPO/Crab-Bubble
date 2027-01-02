@@ -2,6 +2,7 @@
 
 import { isJunkCard } from './cards/meta.js';
 import { hasRunFeed } from './autoBattle/remote.js';
+import { gateEffects } from './effects.js';
 
 export { isJunkCard };
 
@@ -551,36 +552,9 @@ export function installHooks(H, S) {
   }
 
   // --- Visual FX Hooks (3D Engine & BattleView) ---
-  if (ENGINE) {
-    if (typeof ENGINE.shake === 'function') {
-      const origShake = ENGINE.shake.bind(ENGINE);
-      ENGINE.shake = function (v) {
-        if (H.cfg.noVisualFx) return;
-        return origShake(v);
-      };
-    }
-    if (typeof ENGINE.kick === 'function') {
-      const origKick = ENGINE.kick.bind(ENGINE);
-      ENGINE.kick = function (x, y, r) {
-        if (H.cfg.noVisualFx) return;
-        return origKick(x, y, r);
-      };
-    }
-    if (typeof ENGINE.punch === 'function') {
-      const origPunch = ENGINE.punch.bind(ENGINE);
-      ENGINE.punch = function (v) {
-        if (H.cfg.noVisualFx) return;
-        return origPunch(v);
-      };
-    }
-  }
-  if (BattleView?.prototype?.red) {
-    const origRed = BattleView.prototype.red;
-    BattleView.prototype.red = function (v) {
-      if (H.cfg.noVisualFx) return;
-      return origRed.call(this, v);
-    };
-  }
+  gateEffects(ENGINE, ['shake', 'kick', 'punch'], H.cfg);
+  gateEffects(BattleView?.prototype, ['red'], H.cfg);
+  gateEffects(S.Impact?.prototype, ['strike', 'guard', 'ring', 'dust', 'boom', 'star', 'streaks', 'shards'], H.cfg);
   const ensureSubShowHooked = bv => {
     if (!bv?.b) return;
     const b = bv.b;

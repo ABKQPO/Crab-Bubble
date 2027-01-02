@@ -290,6 +290,8 @@ export function patchGameCode(rawCode, baseUrl) {
     k === 'WORLD_RIG' ? `getWorldRig:${v ? `()=>${v}` : 'void 0'}` : `${k}:${v || 'void 0'}`
   );
   entries.push('UI_TEXT:' + uiBindings(rawCode, symbols));
+  const impact = rawCode.match(/([\w$]+)=class\{constructor\(\w+\)\{this\.cv=Object\.assign\(document\.createElement\([`'"]canvas[`'"]\),\{id:[`'"]impact[`'"]/);
+  if (impact) entries.push('Impact:' + impact[1]);
   const tower = rawCode.match(/\.tower\?\.best\|\|0,\.\.\.([\w$]+)\}/)?.[1];
   if (tower) entries.push('TOWER:' + tower);
   const attachStmt = `window.__CRAB_BUBBLE__?._attach({${entries.join(',')}})`;

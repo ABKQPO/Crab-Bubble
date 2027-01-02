@@ -14,6 +14,8 @@ export function patchTower(code) {
   const keys = /([\w$]+)\.size\?\[\.\.\.[\w$]+\]\.at\(-1\):([\w$]+);for\(let [\w$]+ of [^;]{1,100}?dash:([\w$]+)/.exec(view);
   const click = /([\w$]+)\?\.block==null\?/.exec(view);
   const ui = /,hand:([\w$]+),crew:[\w$]+,blocks:[\w$]+,root:([\w$]+),lot:/.exec(view);
+  const particles = /,([\w$]+)=[\w$]+\([\w$]+,700,\.4\)/.exec(view);
+  const flash = /,([\w$]+)=[\w$]+\([`"']div\.td-hurt[`"']\)/.exec(view);
   const text = /"data-tip-html":([\w$]+)\.items\[/.exec(view);
   const build = /\.stock\},[\w$]+=([\w$]+)\[[\w$]+\],[\w$]+=[\w$]+\.filter\(/.exec(view);
   const rules = code.slice(Math.max(0, start.index - 220000), start.index);
@@ -24,6 +26,7 @@ export function patchTower(code) {
   const cap = /,([\w$]+)=[\w$]+=>[\w$]+\.energy\+ \+!![\w$]+\([\w$]+,[`"']psu/.exec(rules);
   if (![entry, ops, pause, placing, queue, keys, click, ui, text, build, walk, target, cost, hits, cap].every(Boolean)) return code;
   const input = 's:' + start[1] + ',live:' + start[2] + ',ops:' + ops[1] + ',text:' + text[1] +
+    (particles ? ',particles:' + particles[1] : '') + (flash ? ',flash:' + flash[1] : '') +
     ',builds:' + build[1] + ',walk:' + walk[1] + ',target:' + target[1] + ',card:' + target[2] +
     ',cost:' + cost[1] + ',hits:' + hits[1] + ',capacity:' + cap[1] + ',why:' + queue[2] +
     ',paused:()=>!!(' + pause[1] + '()||' + placing[1] + '||' + ui[1] + '.drag)' +
@@ -32,7 +35,17 @@ export function patchTower(code) {
   const at = start.index + entry.index;
   const setup = 'const __cbTower=window.__CRAB_BUBBLE__?._tower?.({' + input +
     '});if(__cbTower)Object.defineProperty(' + ui[2] + ',"__cbTower",{value:__cbTower,configurable:true});';
-  const patched = code.slice(0, at) + setup + entry[0] + '__cbTower?.tick();' + code.slice(at + entry[0].length);
+  // The tower uses raw frame delta, unlike chapter animations. Scale only
+  // simulation time. Leave the camera, build-mode easing and room clock alone.
+  const frameAt = at + entry[0].length;
+  const frame = code.slice(frameAt, frameAt + 600);
+  const delta = /(\w+\(\)&&![\w$]+\?0:[\w$]+\*[\w$]+)(?=,[\w$]+=[\w$]+&&[\w$]+\(\);[\w$]+\+=)/;
+  const step = /for\(let [\w$]+=0;[\w$]+>=\.0?3+&&[\w$]+<8;[\w$]+\+\+\)\{(?=if\([\w$]+-=)/;
+  // At high speeds one display frame can contain several simulation steps.
+  const timed = delta.test(frame) && step.test(frame)
+    ? frame.replace(delta, '$1*(__cbTower?.speed??1)').replace(step, '$&__cbTower?.tick();')
+    : '__cbTower?.tick();' + frame;
+  const patched = code.slice(0, at) + setup + entry[0] + timed + code.slice(frameAt + frame.length);
   // Only replace the result of the two tower pickers. The game still handles
   // choice validation, queue progression, saves and room acknowledgements.
   const picker = /([\w$]+)\.t===[`"']card[`"']\?await [\w$]+\([\w$]+,\{title:[\w$]+\.pick,cards:\1\.list,no:[\w$]+\.pick\.none\}\):await [\w$]+\([\w$]+,\{title:[\w$]+\.relic,sub:[`"']{2},ids:\1\.list\}\)/g;

@@ -40,6 +40,9 @@ export function run() {
   assert(!DEFAULT_CFG.towerBuild && !DEFAULT_CFG.towerRewards);
   const g = fixture(), { s } = g, { p } = s;
   const cfg = { ...DEFAULT_CFG, towerGather: true };
+  let flashes = 0, sparks = 0;
+  g.flash = { animate: () => ++flashes };
+  g.particles = { spark: () => ++sparks };
   const plan = createRouter(g);
   s.wall[12] = 1;
   const path = plan(cfg, [], false).path;
@@ -48,6 +51,16 @@ export function run() {
   assert.equal(Math.abs(path.at(-1).x - 4) + Math.abs(path.at(-1).z - 1), 1);
   let writes = 0;
   const local = createTower(g, cfg, () => writes++);
+  assert.equal(local.speed, 1);
+  cfg.speedMult = 5;
+  assert.equal(local.speed, 5);
+  cfg.noVisualFx = true;
+  g.flash.animate();
+  g.particles.spark();
+  assert.deepEqual([flashes, sparks], [0, 0]);
+  cfg.noVisualFx = false;
+  assert.equal(g.flash.animate(), 1);
+  assert.equal(g.particles.spark(), 1);
   local.tick();
   const clicked = p.path = [{ x: 0, z: 1 }];
   s.t = 1;
@@ -108,6 +121,7 @@ export function run() {
   me.hand = [hit];
   const remote = createTower(room, { ...cfg, autoBattle: true, towerShield: true,
     towerEnergy: true, towerGuard: true, towerCooldown: true, towerBuild: true });
+  assert.equal(remote.speed, 1, 'the room clock always runs at native speed');
   room.paused = () => true;
   remote.tick();
   assert.deepEqual(room.actions, []);
@@ -132,6 +146,10 @@ export function run() {
     const raw = fs.readFileSync(process.env.CRAB_BUBBLE_TOWER_GAME, 'utf8');
     const { code } = patchGameCode(raw, 'https://localhost/game/js/');
     assert.equal(code.match(/__cbTower\?\.tick\(\)/g)?.length, 1);
+    assert.match(code, /\*\(__cbTower\?\.speed\?\?1\)/);
+    assert.match(code, /\+\+\)\{__cbTower\?\.tick\(\);if\(/);
+    assert.match(code, /,particles:[\w$]+,flash:[\w$]+,/);
+    assert.match(code, /,Impact:[\w$]+,/);
     assert.equal(code.match(/_towerPick\?\./g)?.length, 2);
     assert.match(code, /TOWER:[\w$]+/);
     new vm.SourceTextModule(code);
