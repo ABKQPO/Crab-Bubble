@@ -94,7 +94,7 @@ export function mountStatusBar(root, cfg, saveCfg, getApi, frame) {
     field('round', run && !!st.round, st.round);
     field('stacks', run && !!st.depth, st.depth);
     field('turn', battle, st.turn);
-    field('auto_battle', battle && cfg.autoBattle);
+    field('auto_battle', (battle || run && st.tower) && cfg.autoBattle);
     field('play_hints', battle && !cfg.autoBattle && cfg.agiBattle);
     field('fps', true, st.fps);
   }

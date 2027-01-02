@@ -105,7 +105,10 @@ export function createActions(
     }
   };
 
-  const runReadOnly = () => hasRunFeed(STATE);
+  // Tower exposes getter-only run fields and has separate cards and saves.
+  const inTower = () => STATE?.run?.side === 'tower';
+  const tower = () => inTower() ? STATE.wv?.root?.__cbTower : null;
+  const runReadOnly = () => inTower() || hasRunFeed(STATE);
   const roomPopups = () => {
     const view = STATE?.bv;
     if (!view?.b?.far || view.pumping || view.b.over || seatUnavailable(view)) return null;
@@ -498,6 +501,8 @@ export function createActions(
     evaluateForge: (cardId, bugs, opts) => evaluateForgeResult(H, S, cardId, bugs, opts),
     getLocaleTranslator: () => (typeof LOCALE_TR === 'function' ? LOCALE_TR : null),
     getGameText: () => gameText,
+    towerInfo: () => tower()?.info(),
+    towerCommand: (key, value) => tower()?.command(key, value) ?? false,
     getDeckSnapshot: () =>
       (STATE?.run?.deck || []).map(c => ({
         id: c.id,
@@ -600,7 +605,8 @@ export function createActions(
         maxEnergy: inBattle ? (live?.maxEnergy ?? 3) + (STATE.bv?.live?.spare || 0) : 0,
         block: inBattle ? (bPlayer?.block ?? 0) : 0,
         depth: r?.loop?.depth ?? 0,
-        round: r?.side === 'rush' ? r.round || 0 : 0,
+        round: inTower() ? r.wave : r?.side === 'rush' ? r.round || 0 : 0,
+        tower: inTower(),
         darkLight: r?.dark && !r.dark.slay ? Math.round(r.dark.light ?? 0) : null,
         codexCount: META?.seen?.length ?? 0,
         codexTotal,
@@ -908,6 +914,7 @@ export function createActions(
 
     // --- Run & World Actions ---
     setHp(val) {
+      if (inTower()) return tower()?.command('hp', val) ?? false;
       if (runReadOnly() || !STATE?.run) return false;
       const v = Math.max(1, Math.floor(Number(val) || 1));
       STATE.run.maxHp = Math.max(STATE.run.maxHp, v);
@@ -923,6 +930,7 @@ export function createActions(
     },
 
     setMaxHp(val) {
+      if (inTower()) return tower()?.command('max', val) ?? false;
       if (runReadOnly() || !STATE?.run) return false;
       const v = Math.max(1, Math.floor(Number(val) || 1));
       STATE.run.maxHp = v;
@@ -938,6 +946,7 @@ export function createActions(
     },
 
     fullHeal() {
+      if (inTower()) return tower()?.command('hp', STATE.run.maxHp) ?? false;
       if (runReadOnly() || !STATE?.run) return false;
       STATE.run.hp = STATE.run.maxHp;
       if (STATE.run.dark) STATE.run.dark.light = 100;
@@ -951,6 +960,7 @@ export function createActions(
     },
 
     setGold(val) {
+      if (inTower()) return tower()?.command('gold', val) ?? false;
       if (runReadOnly() || !STATE?.run) return false;
       STATE.run.gold = Math.max(0, Math.floor(Number(val) || 0));
       refreshBattleUI();
@@ -958,6 +968,7 @@ export function createActions(
     },
 
     addGold(delta) {
+      if (inTower()) return tower()?.command('gold', STATE.run.gold + Number(delta)) ?? false;
       if (runReadOnly() || !STATE?.run) return false;
       STATE.run.gold = Math.max(0, (STATE.run.gold || 0) + Math.floor(Number(delta) || 0));
       refreshBattleUI();
