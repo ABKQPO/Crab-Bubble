@@ -113,14 +113,40 @@ export function run() {
   assert.equal(local.pick(reward), 1);
   assert.equal(local.pick({ ...reward }), undefined);
 
+  const solo = fixture();
+  solo.canAttack = true;
+  const flags = { ...DEFAULT_CFG };
+  const combat = createTower(solo, flags);
+  const enemies = [{ hp: 9 }, { hp: 7, iron: 3 }, { hp: 8, ally: 5 }, { dead: true }];
+  solo.s.foes = enemies;
+  assert.equal(combat.info().canAttack, true);
+  const attacks = solo.s.__cbAttack;
+  assert.equal(Object.keys(solo.s).includes('__cbAttack'), false, 'save never includes trainer rules');
+  assert(!attacks.sweep && !attacks.lethal);
+  flags.towerSweep = true;
+  assert.equal(attacks.first(), enemies[0]);
+  assert.deepEqual(attacks.targets(), [enemies[0]]);
+  flags.towerOneShot = true;
+  assert.deepEqual(attacks.targets(), enemies.slice(0, 2));
+  flags.towerSweep = false;
+  assert(!attacks.sweep && attacks.lethal);
+  enemies[0].dead = true;
+  assert.equal(attacks.first(), enemies[1]);
+  flags.towerOneShot = false;
+  assert.equal(attacks.first(), null);
+
   const room = fixture(), me = room.s.p;
   room.s.all = [{ i: 0 }, { i: 1 }, me];
   me.i = 2;
   room.live = { s: room.s, me: 2 };
+  room.canAttack = true;
   room.s.foes = [foe];
   me.hand = [hit];
   const remote = createTower(room, { ...cfg, autoBattle: true, towerShield: true,
-    towerEnergy: true, towerGuard: true, towerCooldown: true, towerBuild: true });
+    towerEnergy: true, towerGuard: true, towerCooldown: true, towerBuild: true,
+    towerOneShot: true, towerSweep: true });
+  assert.equal(remote.info().canAttack, false);
+  assert(!room.s.__cbAttack);
   assert.equal(remote.speed, 1, 'the room clock always runs at native speed');
   room.paused = () => true;
   remote.tick();
@@ -150,6 +176,9 @@ export function run() {
     assert.match(code, /\+\+\)\{__cbTower\?\.tick\(\);if\(/);
     assert.match(code, /,particles:[\w$]+,flash:[\w$]+,/);
     assert.match(code, /,Impact:[\w$]+,/);
+    assert.match(code, /,canAttack:true,/);
+    assert.equal(code.match(/__cbAttack\.targets\(\)/g)?.length, 3, 'card, demolition and turret hits');
+    assert.match(code, /if\(__cbLethal\)\{[\w$]+=[\w$]+\.hp;[\w$]+\.revive=!1\}/);
     assert.equal(code.match(/_towerPick\?\./g)?.length, 2);
     assert.match(code, /TOWER:[\w$]+/);
     new vm.SourceTextModule(code);

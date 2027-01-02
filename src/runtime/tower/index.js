@@ -7,6 +7,18 @@ export function createTower(g, cfg, save, speeds) {
   const { s, live, ops } = g;
   gateEffects(g.particles, ['puff', 'spark', 'fire', 'smoke', 'steam'], cfg);
   gateEffects(g.flash, ['animate'], cfg);
+  // A room snapshot has no local damage authority. Keep the adapter out of
+  // save data and off the shared enemy and card definitions.
+  const canAttack = !live && g.canAttack;
+  if (canAttack) {
+    const enemy = f => !f.dead && !(f.ally > 0) && (!(f.iron > 0) || cfg.towerOneShot);
+    Object.defineProperty(s, '__cbAttack', { configurable: true, value: {
+      get sweep() { return cfg.towerSweep; },
+      get lethal() { return cfg.towerOneShot; },
+      first: () => s.foes.find(enemy) || null,
+      targets: () => s.foes.filter(enemy),
+    } });
+  }
   const pending = new Map();
   const spectator = () => !!live && (live.idle || live.s !== s || s.all[live.me] !== s.p);
   let player, path, router, task = 'idle', recall = false;
@@ -151,7 +163,7 @@ export function createTower(g, cfg, save, speeds) {
       const p = s.p;
       return {
         title: g.text.name, labels: g.text.items, stock: { ...s.stock }, pouch: { ...p.pouch },
-        live: !!live, spectator: spectator(), task: error ? 'error' : task, steps: path?.length || 0,
+        live: !!live, canAttack, spectator: spectator(), task: error ? 'error' : task, steps: path?.length || 0,
         wave: s.n, next: Math.max(0, Math.ceil(s.next)), enemies: s.foes.length,
         base: Math.ceil(s.home.hp), max: s.home.max, ult: Math.ceil(p.ult || 0),
         energy: Math.floor(p.energy), capacity: g.capacity(s), block: Math.floor(p.block),

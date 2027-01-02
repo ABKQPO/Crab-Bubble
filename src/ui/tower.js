@@ -7,6 +7,9 @@ export function towerHtml(text) {
   return `<section id="towerPanel" hidden>
     <div class="sep" id="towerTitle"></div>
     <div id="towerStats"></div>
+    <div id="towerAttacks" class="grid2" hidden>
+      ${toggle('towerOneShot', 'ui.one_hit_kill')}${toggle('towerSweep', 'ui.tower.sweep')}
+    </div>
     <div class="grid2">
       ${toggle('autoBattle', 'ui.auto_battle')}${toggle('towerUlt', 'ui.tower.auto_ult')}
       ${toggle('towerMove', 'ui.tower.move')}${toggle('towerGather', 'ui.tower.harvest')}
@@ -35,6 +38,7 @@ export function towerHtml(text) {
 export function mountTower(root, api, cfg, activateTab) {
   const el = id => root.getElementById(id);
   const panel = el('towerPanel'), stock = el('towerStock'), note = el('towerMsg');
+  const roomSpeed = el('towerRoomSpeed');
   const text = (node, label) => { if (node.textContent !== label) node.textContent = label; };
   let signature, active = false, rows = [], timeout;
   function run(key, input) {
@@ -66,6 +70,8 @@ export function mountTower(root, api, cfg, activateTab) {
   }
   return () => {
     const info = api()?.towerInfo?.();
+    const hideRoomSpeed = !info?.live;
+    if (roomSpeed.hidden !== hideRoomSpeed) roomSpeed.hidden = hideRoomSpeed;
     if (!!info !== active) {
       active = !!info;
       panel.hidden = !active;
@@ -83,12 +89,13 @@ export function mountTower(root, api, cfg, activateTab) {
     }
     if (!active || cfg.activeTab !== 'combat') return info;
     const keys = Object.keys(info.stock);
-    const sig = [info.live, info.spectator, ...keys].join();
+    const sig = [info.live, info.canAttack, info.spectator, ...keys].join();
     if (sig !== signature) {
       signature = sig;
       stock.replaceChildren();
       rows = [...keys, 'base'].map(row);
       el('towerSolo').hidden = info.live;
+      el('towerAttacks').hidden = !info.canAttack;
       for (const control of panel.querySelectorAll('input,button')) {
         control.disabled = info.spectator || (info.live && control.dataset.c === 'towerBuild');
       }

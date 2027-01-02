@@ -1,3 +1,5 @@
+import { patchTowerAttacks } from './towerAttacks.js';
+
 // The real-time renderer owns the input queue for both local and room games.
 // Match its consumers, never a particular build's mangled identifiers.
 export function patchTower(code) {
@@ -25,7 +27,9 @@ export function patchTower(code) {
   const hits = /=([\w$]+)\([\w$,]+\);[\w$]+\.way===[`"']blast/.exec(rules);
   const cap = /,([\w$]+)=[\w$]+=>[\w$]+\.energy\+ \+!![\w$]+\([\w$]+,[`"']psu/.exec(rules);
   if (![entry, ops, pause, placing, queue, keys, click, ui, text, build, walk, target, cost, hits, cap].every(Boolean)) return code;
+  const attacks = patchTowerAttacks(rules, hits[1]);
   const input = 's:' + start[1] + ',live:' + start[2] + ',ops:' + ops[1] + ',text:' + text[1] +
+    ',canAttack:' + (attacks !== rules) +
     (particles ? ',particles:' + particles[1] : '') + (flash ? ',flash:' + flash[1] : '') +
     ',builds:' + build[1] + ',walk:' + walk[1] + ',target:' + target[1] + ',card:' + target[2] +
     ',cost:' + cost[1] + ',hits:' + hits[1] + ',capacity:' + cap[1] + ',why:' + queue[2] +
@@ -45,7 +49,8 @@ export function patchTower(code) {
   const timed = delta.test(frame) && step.test(frame)
     ? frame.replace(delta, '$1*(__cbTower?.speed??1)').replace(step, '$&__cbTower?.tick();')
     : '__cbTower?.tick();' + frame;
-  const patched = code.slice(0, at) + setup + entry[0] + timed + code.slice(frameAt + frame.length);
+  const patched = code.slice(0, start.index - rules.length) + attacks + code.slice(start.index, at) +
+    setup + entry[0] + timed + code.slice(frameAt + frame.length);
   // Only replace the result of the two tower pickers. The game still handles
   // choice validation, queue progression, saves and room acknowledgements.
   const picker = /([\w$]+)\.t===[`"']card[`"']\?await [\w$]+\([\w$]+,\{title:[\w$]+\.pick,cards:\1\.list,no:[\w$]+\.pick\.none\}\):await [\w$]+\([\w$]+,\{title:[\w$]+\.relic,sub:[`"']{2},ids:\1\.list\}\)/g;

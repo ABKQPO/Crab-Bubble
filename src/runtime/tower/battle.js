@@ -27,11 +27,13 @@ export function choosePlay(g, foes, pending) {
     if (d.way) {
       const target = g.target(s, d);
       if (!target) continue;
+      const lethal = s.__cbAttack?.lethal;
       const power = attackDamage(d) + ((d.weight || 0) * p.block + (p.sharp || 0) +
         (d.per || 0) * s.builds.length) * (d.times || 1);
       for (const f of g.hits(s, d, target)) {
-        if (f.iron > 0 || f.dead || f.ally > 0) continue;
-        const hit = d.mul ? (f.riir || 0) * d.mul : power * (f.vuln > 0 ? 1.5 : 1);
+        if ((!lethal && f.iron > 0) || f.dead || f.ally > 0) continue;
+        const raw = d.mul ? (f.riir || 0) * d.mul : power * (f.vuln > 0 ? 1.5 : 1);
+        const hit = lethal && raw > 0 ? f.hp : raw;
         const kill = hit >= f.hp;
         value += (Math.min(hit, f.hp) + (kill ? 6 + 5 * (d.refund || 0) : 0) +
           (d.riir || 0) * 0.65 + (d.vuln && !f.vuln ? 5 : 0) + (d.shove || 0)) *

@@ -183,6 +183,7 @@ export function renderOverlayHtml(styleCss, version = '', text = htmlText) {
           <div class="swrap"><input type="range" id="s-spd" min="1" max="5" step="0.25"><span class="sval" id="v-spd">1.00x</span></div>
           <span>${text('ui.game_speed')}</span>
         </div>
+        <div id="towerRoomSpeed" class="note" hidden>${text('ui.tower.room_speed')}</div>
         <label class="chk"><input type="checkbox" data-c="noDarkness"><span>${text('ui.full_brightness_in_the_dark')}</span></label>
         <div class="grid2">
           <label class="chk"><input type="checkbox" data-c="noVisualFx"><span>${text('ui.disable_visual_effects')}</span></label>

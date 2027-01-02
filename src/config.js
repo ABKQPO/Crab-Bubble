@@ -65,6 +65,8 @@ export const DEFAULT_CFG = {
   towerSupply: false,
   towerBuild: false,
   towerRewards: false,
+  towerOneShot: false,
+  towerSweep: false,
   towerGuard: false,
   towerShield: false,
   towerEnergy: false,
