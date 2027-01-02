@@ -101,13 +101,15 @@ export function createRouter(g) {
     const anchor = s.p.role === 'tank' && s.p.hp > s.p.max / 2 ? 2 : Math.max(1.5, Math.min(4, range - 0.5));
     const probe = { ...s, p: { ...s.p } };
     for (let k = 0; k < count; k++) {
-      const i = queue[k], pos = point(i), d = dist(pos, target), base = dist(pos, home);
+      const i = queue[k];
+      if (steps[i] * 0.44 >= score) break;
+      const pos = point(i), d = dist(pos, target), base = dist(pos, home);
       const price = Math.abs(d - anchor) * 1.6 + steps[i] * 0.44 + base * 0.36 +
-        Math.max(0, base - 6) * 2.1 + (d < 2 ? 7 : 0);
+        Math.max(0, base - 6) * 2.1 + (d < 2 && range > 2 ? 7 : 0);
       if (price >= score || danger[i]) continue;
       Object.assign(probe.p, pos);
       const blind = d <= range && !g.target(probe, { range });
-      offer(i, price + (blind ? 10 : 0), 'defend');
+      offer(i, price + (blind ? 10 : d > range && d <= range + 1 ? 2 : 0), 'defend');
     }
   }
   return (cfg, foes, recall) => {
@@ -115,17 +117,19 @@ export function createRouter(g) {
     score = Infinity;
     task = 'idle';
     block = undefined;
+    const defend = cfg.autoBattle && cfg.towerMove;
+    const returning = (cfg.towerGather || defend) && (s.next < 8 || s.queue.length);
+    if (!recall && (foes.length ? !defend : !returning && !cfg.towerGather && !cfg.towerSupply))
+      return { task, path: [] };
     flood(foes);
     if (recall) edge(s.home, 2, 2, 'return');
-    else if (foes.length && cfg.autoBattle && cfg.towerMove) {
+    else if (foes.length) {
       if (cfg.towerSupply && !foes.some(f => f.on === 'home' || dist(f, home) < 4)) supply(true);
       if (best < 0) intercept(foes);
-    }
-    else if (!foes.length) {
+    } else {
       if (cfg.towerSupply) supply();
       if (best < 0 && cfg.towerGather && !s.queue.length) gather();
-      if (best < 0 && (cfg.towerGather || cfg.autoBattle && cfg.towerMove) && (s.next < 8 || s.queue.length))
-        edge(s.home, 2, 2, 'return');
+      if (best < 0 && returning) edge(s.home, 2, 2, 'return');
     }
     const path = [];
     for (let i = best; i >= 0 && i !== start; i = prev[i]) path.push(point(i));
