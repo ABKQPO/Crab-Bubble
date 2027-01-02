@@ -1,4 +1,5 @@
 // Pure module-patching helpers shared by runtime loader and automated tests.
+import { patchTower } from './tower.js';
 
 export function resolveSplitEntry(entryUrl, entryCode) {
   const gameM = entryCode.match(
@@ -152,7 +153,7 @@ export function extractGameSymbols(code) {
       )
     : null;
   const achMergeM = code.match(
-    /([A-Za-z0-9_$]+)=\{\.\.\.([A-Za-z0-9_$]+),\.\.\.([A-Za-z0-9_$]+),\.\.\.([A-Za-z0-9_$]+),\.\.\.([A-Za-z0-9_$]+),\.\.\.([A-Za-z0-9_$]+)\}/
+    /([\w$]+)=\{\.\.\.([\w$]+),\.\.\.([\w$]+),\.\.\.([\w$]+),\.\.\.([\w$]+),\.\.\.([\w$]+)(?:,\.\.\.[\w$]+)?\}/
   );
 
   return {
@@ -269,7 +270,7 @@ export function patchGameCode(rawCode, baseUrl) {
   // Extract symbols BEFORE rewriting localStorage.setItem
   const symbols = extractGameSymbols(rawCode);
 
-  let code = patchVendingAds(rewriteModuleImports(rawCode, baseUrl));
+  let code = patchTower(patchVendingAds(rewriteModuleImports(rawCode, baseUrl)));
 
   // Route rAF, localStorage.setItem, AudioContext, and Audio through generation-tagged wrappers
   code = code.replace(/([A-Za-z0-9_$]+)\.requestAnimationFrame\s*\(/g, 'window.__CRAB_BUBBLE__._rafOn($1,');
