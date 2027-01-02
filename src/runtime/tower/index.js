@@ -16,7 +16,10 @@ export function createTower(g, cfg, save) {
   }
   function command(key, value) {
     const p = s.p;
-    if (s.over || spectator() || g.paused()) return false;
+    if (s.over || spectator()) return false;
+    // Stock editing is useful with the construction palette open. Keep
+    // movement and native gameplay actions suspended while it owns input.
+    if (['return', 'ult', 'raise', 'call', 'upgrade'].includes(key) && g.paused()) return false;
     if (key === 'return') {
       if (p.down) return false;
       recall = true;
@@ -50,7 +53,7 @@ export function createTower(g, cfg, save) {
     } else if (key === 'raise' || key === 'call') {
       if (!ops[key]()) return false;
     } else {
-      if (!Number.isFinite(v) || v < 0 || v > 99999999) return false;
+      if (value == null || String(value).trim() === '' || !Number.isFinite(v) || v < 0 || v > 99999999) return false;
       if (key === 'stock') {
         for (const k of Object.keys(s.stock)) s.stock[k] = v;
       } else if (Object.hasOwn(s.stock, key)) s.stock[key] = v;

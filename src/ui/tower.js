@@ -105,7 +105,8 @@ export function mountTower(root, api, cfg, activateTab) {
       const base = key === 'base', bag = info.pouch[key];
       text(label, (base ? msg('ui.tower.base') : info.labels[key] || key) + (bag ? ' (+' + bag + ')' : ''));
       text(button, msg('ui.set'));
-      n.placeholder = base ? info.base + '/' + info.max : String(info.stock[key]);
+      const current = base ? info.base + '/' + info.max : String(info.stock[key]);
+      if (n.placeholder !== current) n.placeholder = current;
     }
     return info;
   };

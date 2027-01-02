@@ -68,7 +68,10 @@ export function run() {
   const defense = plan({ ...cfg, autoBattle: true }, [foe], false);
   assert.equal(defense.task, 'defend');
   assert(defense.path.length && defense.path.every(a => a.x !== 3 || a.z > 2 || a.z === 0));
+  g.paused = () => true;
+  assert(!local.command('return') && !local.command('stock', ''));
   assert(local.command('stock', 9999));
+  g.paused = () => false;
   assert(Object.values(s.stock).every(n => n === 9999));
   assert(local.command('rust', 0));
   assert(!local.command('rust', -1) && !local.command('bin', NaN) && !local.command('__proto__', 9));
